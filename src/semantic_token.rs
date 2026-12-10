@@ -17,7 +17,7 @@ use tower_lsp_server::ls_types::{
     SemanticTokensFullOptions, SemanticTokensLegend, SemanticTokensOptions, SemanticTokensResult,
     SemanticTokensServerCapabilities,
 };
-use yrepo::{Statement, StatementKind, Token, TokenKind};
+use yrepo::{Library, Statement, StatementKind, Token, TokenKind};
 
 use crate::config::{SemanticOverride, SemanticSettings};
 
@@ -144,11 +144,14 @@ pub(crate) enum Modifier {
     Modification = 7,
     Documentation = 8,
     DefaultLibrary = 9,
+    /// A boolean literal (`true`/`false`): a `keyword` token that the shipped
+    /// themes colour apart from the other keywords.
+    Boolean = 10,
 }
 
 impl Modifier {
     /// Every announced modifier, in legend order (index == variant rank).
-    const ALL: [Modifier; 10] = [
+    const ALL: [Modifier; 11] = [
         Modifier::Declaration,
         Modifier::Definition,
         Modifier::Readonly,
@@ -159,6 +162,7 @@ impl Modifier {
         Modifier::Modification,
         Modifier::Documentation,
         Modifier::DefaultLibrary,
+        Modifier::Boolean,
     ];
 
     /// The standard LSP tag (the `SemanticTokenModifier` name) of this modifier.
@@ -175,6 +179,7 @@ impl Modifier {
             M::Modification => "modification",
             M::Documentation => "documentation",
             M::DefaultLibrary => "defaultLibrary",
+            M::Boolean => "boolean",
         }
     }
 
@@ -354,6 +359,7 @@ impl Role {
     /// `units` (REQ4), none otherwise.
     fn default_mods(self) -> u32 {
         match self {
+            Role::BooleanLit => Modifier::Boolean.bit(),
             Role::UnitsConst => MOD_CONST,
             _ => 0,
         }
@@ -411,6 +417,37 @@ fn role_of_kind(kind: &StatementKind) -> Option<Role> {
         K::Bit | K::Enum => R::EnumBitName,
         _ => return None,
     })
+}
+
+/// The module a document's root belongs to (`belongs-to` for a submodule).
+fn module_name(root: &Statement) -> Option<&str> {
+    if root.kind == StatementKind::Module {
+        return root.arg.as_ref().map(|arg| arg.name());
+    }
+    root.children
+        .iter()
+        .find(|child| child.kind == StatementKind::BelongsTo)
+        .and_then(|child| child.arg.as_ref())
+        .map(|arg| arg.name())
+}
+
+/// The base type a typedef chain reduces to (`flag` → `boolean`), following the
+/// module's own typedefs. A prefixed (imported) base stays unresolved: the
+/// prefix map is not part of this view.
+fn base_type(lib: &Library, module: &str, name: &str) -> Option<String> {
+    let mut current = name.to_string();
+    for _ in 0..16 {
+        if current == "boolean" {
+            return Some(current);
+        }
+        let typedef = lib
+            .module(module)?
+            .typedefs()
+            .iter()
+            .find(|typedef| typedef.name == current)?;
+        current = typedef.base()?.to_string();
+    }
+    None
 }
 
 /// UTF-16 length of a byte range.
@@ -551,6 +588,32 @@ fn whole_arg_role(kind: &StatementKind, raw: &str) -> Option<Role> {
     }
 }
 
+/// Statements whose argument is a boolean value.
+fn is_boolean_kind(kind: &StatementKind) -> bool {
+    matches!(
+        kind,
+        StatementKind::Config
+            | StatementKind::Mandatory
+            | StatementKind::RequireInstance
+            | StatementKind::YinElement
+    )
+}
+
+/// The logical content of a quoted boolean literal, if `raw` is one.
+fn quoted_boolean_content(raw: &str) -> Option<&str> {
+    let raw = raw.trim();
+    let mut chars = raw.chars();
+    let quote = chars.next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    if !raw.ends_with(quote) || raw.len() < 2 {
+        return None;
+    }
+    let inner = &raw[1..raw.len() - 1];
+    matches!(inner, "true" | "false").then_some(inner)
+}
+
 /// A parsed `netconf.semantic.<role>` value. Fields are `None` when the config
 /// did not mention them (the role's built-in value is kept).
 type ParsedOverride = (Option<Class>, Option<Vec<Modifier>>);
@@ -651,6 +714,7 @@ pub(crate) fn handle(
     root: Option<&Statement>,
     tokens: &[Token],
     settings: &SemanticSettings,
+    lib: Option<&Library>,
 ) -> Option<Vec<SemanticToken>> {
     let root = root?;
     let style = Style::from_settings(settings);
@@ -671,8 +735,46 @@ pub(crate) fn handle(
         }
     }
 
+    // Defaults of boolean leaves: the lexer reads `default true` as an
+    // identifier and `default "true"` as a string, because the argument is free
+    // text; colour them as the boolean literals they are.
+    let mut boolean_defaults: Vec<(Range<usize>, bool)> = Vec::new();
+    for stmt in root.preorder() {
+        if !matches!(stmt.kind, StatementKind::Leaf | StatementKind::LeafList) {
+            continue;
+        }
+        let boolean = stmt
+            .children
+            .iter()
+            .find(|child| child.kind == StatementKind::Type)
+            .and_then(|child| child.arg.as_ref())
+            .map(|arg| arg.name())
+            .is_some_and(|name| {
+                name == "boolean"
+                    || lib
+                        .zip(module_name(root))
+                        .and_then(|(lib, module)| base_type(lib, module, name))
+                        .is_some_and(|base| base == "boolean")
+            });
+        if !boolean {
+            continue;
+        }
+        for child in &stmt.children {
+            if child.kind == StatementKind::Default
+                && let Some(arg) = &child.arg
+            {
+                let quoted = rope.get_byte(arg.range.start) == Some(b'"');
+                boolean_defaults.push((arg.range.clone(), quoted));
+            }
+        }
+    }
+
     let mut items: Vec<(Class, u32, Range<usize>)> = Vec::new();
     let mut composite: Vec<Range<usize>> = Vec::new();
+    // Quoted boolean arguments (`config "false"`, `mandatory "true"`), whose
+    // content the lexical pass colours as a boolean literal and whose quotes
+    // stay string literals.
+    let mut quoted_booleans: Vec<Range<usize>> = Vec::new();
 
     // Pass 1 — structural.
     for stmt in root.preorder() {
@@ -680,6 +782,38 @@ pub(crate) fn handle(
             items.push((Class::Keyword, 0, kw.clone()));
         }
         if let Some(arg) = &stmt.arg {
+            if let Some((_, quoted)) = boolean_defaults
+                .iter()
+                .find(|(range, _)| range == &arg.range)
+            {
+                if let Some((class, mods)) = style.at(Role::BooleanLit) {
+                    if *quoted && arg.range.end > arg.range.start + 2 {
+                        if let Some((string_class, string_mods)) = style.at(Role::StringLit) {
+                            items.push((
+                                string_class,
+                                string_mods,
+                                arg.range.start..arg.range.start + 1,
+                            ));
+                            items.push((
+                                string_class,
+                                string_mods,
+                                arg.range.end - 1..arg.range.end,
+                            ));
+                        }
+                        items.push((class, mods, arg.range.start + 1..arg.range.end - 1));
+                    } else {
+                        items.push((class, mods, arg.range.clone()));
+                    }
+                }
+            } else if is_boolean_kind(&stmt.kind) {
+                let raw = rope
+                    .get_byte_slice(arg.range.clone())
+                    .map(|s| s.to_string())
+                    .unwrap_or_default();
+                if quoted_boolean_content(&raw).is_some() {
+                    quoted_booleans.push(arg.range.clone());
+                }
+            }
             if let Some(role) = role_of_kind(&stmt.kind) {
                 // Atomic whole-argument span (name / ref / verb / date / …).
                 if let Some((class, mods)) = style.at(role) {
@@ -706,6 +840,24 @@ pub(crate) fn handle(
 
     // Pass 2 — lexical (grammar tokens).
     for token in tokens {
+        // A boolean leaf's default is handled in pass 1 (its argument is free
+        // text, so the lexer would colour it as a string / identifier).
+        if boolean_defaults
+            .iter()
+            .any(|(range, _)| range.start <= token.range.start && token.range.end <= range.end)
+        {
+            continue;
+        }
+        // A quoted boolean argument is handled below: its content is the
+        // boolean literal, and the quotes stay uncoloured like the grammar's
+        // partial argument span used to leave them.
+        if token.kind == TokenKind::String
+            && quoted_booleans
+                .iter()
+                .any(|r| r.start == token.range.start && r.end == token.range.end)
+        {
+            continue;
+        }
         let role = match token.kind {
             TokenKind::Comment => Role::Comment,
             TokenKind::String => Role::StringLit,
@@ -732,6 +884,41 @@ pub(crate) fn handle(
         let standalone = matches!(token.kind, TokenKind::Comment | TokenKind::Boolean);
         if standalone || inside(&token.range, &composite) {
             items.push((class, mods, token.range.clone()));
+        }
+    }
+
+    // Quoted booleans: the quoted run is one string token, but the boolean it
+    // spells is what the historic token stream highlighted (the grammar's
+    // argument leaf was the bare word). Split it into quotes + content so the
+    // classification stays identical to the unquoted form.
+    if !quoted_booleans.is_empty()
+        && let Some((string_class, string_mods)) = style.at(Role::StringLit)
+        && let Some((bool_class, bool_mods)) = style.at(Role::BooleanLit)
+    {
+        for token in tokens {
+            if token.kind != TokenKind::String {
+                continue;
+            }
+            if !quoted_booleans
+                .iter()
+                .any(|r| r.start == token.range.start && r.end == token.range.end)
+            {
+                continue;
+            }
+            let raw = rope
+                .get_byte_slice(token.range.clone())
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            if quoted_boolean_content(&raw).is_none() {
+                continue;
+            }
+            let start = token.range.start;
+            let end = token.range.end;
+            if inside(&token.range, &composite) {
+                items.push((string_class, string_mods, start..start + 1));
+                items.push((string_class, string_mods, end - 1..end));
+            }
+            items.push((bool_class, bool_mods, start + 1..end - 1));
         }
     }
 
@@ -804,7 +991,7 @@ mod tests {
         repo.compile();
         let root = repo.statement("u");
         let toks = repo.tokens("u").unwrap();
-        let out = handle(&rope, root, toks, &SemanticSettings::default()).expect("tokens");
+        let out = handle(&rope, root, toks, &SemanticSettings::default(), None).expect("tokens");
         let abs = decode(&out);
         (rope, abs)
     }
@@ -987,7 +1174,7 @@ mod tests {
             };
 
             // Decoded semantic token byte ranges for this document.
-            let sem = match handle(rope, root_stmt, toks, &SemanticSettings::default()) {
+            let sem = match handle(rope, root_stmt, toks, &SemanticSettings::default(), None) {
                 Some(out) => {
                     let abs = decode(&out);
                     let mut v: Vec<Range<usize>> = abs
@@ -1230,7 +1417,7 @@ mod tests {
         repo.compile();
         let root = repo.statement("f");
         let toks = repo.tokens("f").unwrap();
-        let out = handle(&rope, root, toks, &SemanticSettings::default()).expect("tokens");
+        let out = handle(&rope, root, toks, &SemanticSettings::default(), None).expect("tokens");
         let abs = decode(&out);
         (rope, abs)
     }
@@ -1245,7 +1432,7 @@ mod tests {
         repo.compile();
         let root = repo.statement("f");
         let toks = repo.tokens("f").unwrap();
-        let out = handle(&rope, root, toks, &SemanticSettings::default()).expect("tokens");
+        let out = handle(&rope, root, toks, &SemanticSettings::default(), None).expect("tokens");
         let mut abs: Vec<(u32, u32, u32, u32, u32)> = Vec::with_capacity(out.len());
         let (mut line, mut col) = (0u32, 0u32);
         for t in &out {
@@ -1667,10 +1854,10 @@ mod tests {
         let rope = Rope::from_str(src);
         let mut repo = yrepo::Repository::new();
         repo.upsert(String::from("u"), src.to_string());
-        repo.compile();
+        let compiled = repo.compile();
         let root = repo.statement("u");
         let toks = repo.tokens("u").unwrap();
-        let out = handle(&rope, root, toks, settings).expect("tokens");
+        let out = handle(&rope, root, toks, settings, compiled.library.as_deref()).expect("tokens");
         (rope, out)
     }
 
@@ -1916,6 +2103,7 @@ mod tests {
             "modification",
             "documentation",
             "defaultLibrary",
+            "boolean",
         ]
         .iter()
         .map(|s| s.to_string())
@@ -1940,13 +2128,51 @@ mod tests {
                 );
                 assert_eq!(
                     mods, expected_mods,
-                    "modifiers must be the full standard set"
+                    "modifiers must be the standard set plus `boolean`"
                 );
                 assert_eq!(Class::ALL.len(), expected_types.len());
                 assert_eq!(Modifier::ALL.len(), expected_mods.len());
             }
             _ => panic!("unexpected semantic-tokens capability shape"),
         }
+    }
+
+    #[test]
+    fn boolean_leaf_defaults_are_boolean_literals() {
+        let src = "module x {\n  yang-version 1.1;\n  namespace \"urn:x\";\n  prefix x;\n\
+            leaf a { type boolean; default true; }\n\
+            leaf b { type boolean; default \"true\"; }\n\
+            leaf c { type string; default \"true\"; }\n}\n";
+        let (rope, out) = run_settings(src, &SemanticSettings::default());
+        let bools = text_of_marked(&rope, &out, Modifier::Boolean.bit());
+        assert_eq!(
+            bools.iter().filter(|t| *t == "true").count(),
+            2,
+            "boolean defaults not coloured as booleans: {bools:?}"
+        );
+        // The string leaf's `"true"` is not a boolean.
+        assert_eq!(bools.iter().filter(|t| *t == "\"true\"").count(), 0);
+        // The quotes stay strings.
+        let strings = text_of_marked(&rope, &out, Modifier::Boolean.bit());
+        assert!(strings.iter().all(|t| !t.contains('"')), "{strings:?}");
+    }
+
+    #[test]
+    fn boolean_defaults_resolve_through_typedefs() {
+        let src = "module x {\n  yang-version 1.1;\n  namespace \"urn:x\";\n  prefix x;\n\
+            typedef flag { type boolean; }\n\
+            leaf a { type flag; default true; }\n\
+            leaf b { type flag; default \"false\"; }\n}\n";
+        let (rope, out) = run_settings(src, &SemanticSettings::default());
+        let bools = text_of_marked(&rope, &out, Modifier::Boolean.bit());
+        assert_eq!(
+            bools
+                .iter()
+                .filter(|t| *t == "true" || *t == "false")
+                .count(),
+            2,
+            "typedef'd boolean defaults not coloured as booleans: {bools:?}"
+        );
     }
 
     #[test]

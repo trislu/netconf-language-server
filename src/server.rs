@@ -1545,11 +1545,20 @@ impl LanguageServer for Server {
         }
         let doc = self.open_doc(&uri).await?;
         let config = self.config().await;
+        // The snapshot compiles the repo when it is stale; take it before the
+        // read lock so a queued writer cannot interleave the two acquisitions.
+        let snap = self.snapshot().await;
         let repo = self.repo.read().await;
         let root = repo.statement(&uri);
         let tokens = repo.tokens(&uri).unwrap_or(&[]);
-        let data =
-            semantic_token::handle(&doc.rope, root, tokens, &config.semantic).unwrap_or_default();
+        let data = semantic_token::handle(
+            &doc.rope,
+            root,
+            tokens,
+            &config.semantic,
+            snap.lib.as_deref(),
+        )
+        .unwrap_or_default();
         let version = doc.version;
         drop(repo);
         Ok(Some(semantic_token::result(data, version)))

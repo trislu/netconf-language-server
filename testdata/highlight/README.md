@@ -33,3 +33,12 @@ cargo test -- --ignored bless_highlight_baseline   # rewrites baseline.json
 
 Run `bless` after fixing a highlight family (e.g. coloring keywords inside composite args)
 or adding/removing fixtures. Never edit `baseline.json` by hand.
+
+The baseline was re-blessed on 2026-12-09 when `yrepo` switched from the
+tree-sitter grammar to its hand-written scanner + parser (yrepo D21):
+`total_words` moved from 275 to 281 and `uncovered` stayed 0. The six extra
+words are tokens the grammar could not see — the `min-elements` /
+`max-elements` numbers and the numbers inside `range` / `length` — so the
+rendered highlight gained those numbers and lost nothing. The only other change
+is that the quotes of a quoted boolean (`config "false"`) now carry a string
+token next to the boolean content.

@@ -27,6 +27,7 @@
 use tower_lsp_server::ls_types::{CompletionItem, CompletionItemKind, InsertTextFormat};
 use yrepo::{Library, NodeKind, ValueType};
 
+use crate::incomplete;
 use crate::inst::{ModuleInfo, NETCONF_BASE_NS};
 use crate::inst_map::{Resolved, map_doc};
 use crate::valcheck::{self, DefaultValue};
@@ -333,7 +334,7 @@ fn item(child: &Child, parent_ns: Option<&str>, after_open: bool) -> CompletionI
 /// Returns an empty list when completion does not apply (dormant docs,
 /// leaf content, attributes, …).
 pub fn handle(text: &str, byte: usize, lib: &Library) -> Vec<CompletionItem> {
-    let Some(doc) = crate::incomplete::tolerant_xml(text) else {
+    let Some(doc) = incomplete::tolerant_xml(text) else {
         return Vec::new();
     };
     let bytes = text.as_bytes();
@@ -436,7 +437,7 @@ fn leaf_value_items(
 /// Any other position needs a compiled schema, so it returns nothing (Tier 2
 /// handles it once a `Library` exists), and `<data>` is not a position at all.
 pub fn handle_summaries(text: &str, byte: usize, modules: &[ModuleInfo]) -> Vec<CompletionItem> {
-    let Some(doc) = crate::incomplete::tolerant_xml(text) else {
+    let Some(doc) = incomplete::tolerant_xml(text) else {
         return Vec::new();
     };
     let bytes = text.as_bytes();

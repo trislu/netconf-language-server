@@ -23,11 +23,11 @@ use tower_lsp_server::ls_types::{
 };
 use yrepo::{Library, ValueType};
 
-use crate::convert;
 use crate::idgraph::{Candidate, IdentityGraph};
 use crate::incomplete::tolerant_xml;
 use crate::inst_map::{Resolved, map_doc};
 use crate::xml::XmlDoc;
+use crate::{convert, idgraph};
 
 /// Completion items for an `identityref` leaf at `byte`, if the caret is in one
 /// of the two positions above. Empty when the caret is not on an `identityref`
@@ -68,7 +68,7 @@ fn identityref_base(lib: &Library, res: &Resolved) -> Option<(String, String)> {
     let ValueType::Identityref { base } = lib.value_type(&res.module, res.id)? else {
         return None;
     };
-    crate::idgraph::resolve_base(lib, &res.module, base.as_deref()?)
+    idgraph::resolve_base(lib, &res.module, base.as_deref()?)
 }
 
 /// Whether `byte` is inside the element's start tag (before the first `>`).

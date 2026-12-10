@@ -10,7 +10,7 @@ use tower_lsp_server::ls_types::{
 };
 use yrepo::{DiagnosticCode, Statement, StatementKind};
 
-use crate::convert;
+use crate::{convert, vendor_ext};
 
 pub(crate) fn severity(s: yrepo::Severity) -> DiagnosticSeverity {
     match s {
@@ -47,17 +47,14 @@ pub(crate) fn convert(rope: &Rope, diags: &[yrepo::Diagnostic], url: &str) -> Ve
 }
 
 /// Convert vendor-extension findings (byte ranges) into LSP diagnostics.
-pub(crate) fn from_findings(
-    rope: &Rope,
-    findings: &[crate::vendor_ext::Finding],
-) -> Vec<Diagnostic> {
+pub(crate) fn from_findings(rope: &Rope, findings: &[vendor_ext::Finding]) -> Vec<Diagnostic> {
     findings
         .iter()
         .map(|f| Diagnostic {
             range: convert::range_to_lsp(rope, f.range.clone()),
             severity: Some(match f.severity {
-                crate::vendor_ext::FindingSeverity::Error => DiagnosticSeverity::ERROR,
-                crate::vendor_ext::FindingSeverity::Warning => DiagnosticSeverity::WARNING,
+                vendor_ext::FindingSeverity::Error => DiagnosticSeverity::ERROR,
+                vendor_ext::FindingSeverity::Warning => DiagnosticSeverity::WARNING,
             }),
             code: Some(NumberOrString::String(f.code.to_owned())),
             source: Some("yang".to_owned()),

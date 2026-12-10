@@ -8,16 +8,16 @@
 //! a couple of bounded, deterministic repairs (drop the trailing incomplete
 //! token; append the missing closing tags/braces) before giving up.
 
-use crate::json::JsonDoc;
-use crate::xml::XmlDoc;
+use crate::json::{self, JsonDoc};
+use crate::xml::{self, XmlDoc};
 
 /// Parse `text` as XML, tolerating the trailing incomplete constructs above.
 pub fn tolerant_xml(text: &str) -> Option<XmlDoc> {
-    if let Some(doc) = crate::xml::parse(text) {
+    if let Some(doc) = xml::parse(text) {
         return Some(doc);
     }
     for candidate in xml_candidates(text) {
-        if let Some(doc) = crate::xml::parse(&candidate) {
+        if let Some(doc) = xml::parse(&candidate) {
             return Some(doc);
         }
     }
@@ -27,11 +27,11 @@ pub fn tolerant_xml(text: &str) -> Option<XmlDoc> {
 /// Parse `text` as JSON, tolerating a lone trailing `"` in a fresh member slot
 /// and unbalanced braces/brackets.
 pub fn tolerant_json(text: &str) -> Option<JsonDoc> {
-    if let Some(doc) = crate::json::parse(text) {
+    if let Some(doc) = json::parse(text) {
         return Some(doc);
     }
     for candidate in json_candidates(text) {
-        if let Some(doc) = crate::json::parse(&candidate) {
+        if let Some(doc) = json::parse(&candidate) {
             return Some(doc);
         }
     }

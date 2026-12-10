@@ -7,7 +7,7 @@
 use ropey::Rope;
 use yrepo::{Library, Statement, StatementKind};
 
-use crate::goto::{RefPart, ref_part_at};
+use crate::goto::{self, RefPart, ref_part_at};
 use crate::pathref::path_segment_at;
 
 /// RFC 7950 built-in type names (skip hover chains for these).
@@ -350,7 +350,7 @@ pub(crate) fn handle(
         // A `deviation` target describes the affected node.
         K::Deviation => path_hover(rope, root, arg, byte, scope, lib, "deviation target"),
         K::Refine => {
-            let t = crate::goto::refine_target_in_file(root, stmt, scope, lib)?;
+            let t = goto::refine_target_in_file(root, stmt, scope, lib)?;
             let name = t
                 .arg
                 .as_ref()

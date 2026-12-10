@@ -33,12 +33,12 @@ use yrepo::{CatalogIndex, Library, ReferenceIndex, Statement, StatementKind, Sum
 
 use crate::{
     client::{self, Diagnostics, Window, Workspace},
-    completion,
+    closure, completion,
     config::Config,
     convert, diagnostic,
     document::Document,
-    fold, format, goto, hover, info, inst, references, schema_idx, semantic_token, vendor_ext,
-    warning, workspace,
+    fold, format, goto, hover, idcomp, idgraph, info, inst, inst_map, jcomp, jmap, json,
+    references, schema_idx, semantic_token, template, vendor_ext, warning, workspace, xcomp, xml,
 };
 
 #[derive(Clone)]
@@ -68,7 +68,7 @@ pub(crate) struct Server {
     catalog: RwLock<Option<CatalogIndex>>,
     /// Parse-free basename index of the on-disk workspace (`NameIndex`), built
     /// once by `ensure_startup_index` — the only startup indexing work.
-    names: RwLock<Option<Arc<crate::closure::NameIndex>>>,
+    names: RwLock<Option<Arc<closure::NameIndex>>>,
     /// Names an open closure could not resolve from filenames (bounded
     /// fallback ran out); logged and kept for diagnostics/logging only.
     missed: RwLock<HashSet<String>>,
@@ -86,7 +86,7 @@ pub(crate) struct Server {
     summary: RwLock<Option<Arc<SummaryIndex>>>,
     /// Workspace-wide identity graph for `identityref` value completion, built
     /// lazily from [`Server::ensure_summary_index`] and invalidated with it.
-    id_graph: RwLock<Option<Arc<crate::idgraph::IdentityGraph>>>,
+    id_graph: RwLock<Option<Arc<idgraph::IdentityGraph>>>,
     /// Tier-2 modules per open instance document: the module names whose
     /// closures [`Server::ensure_instance_modules`] materialized for an XML/JSON
     /// doc. [`Server::sync_open_closure`] seeds from these names, so the
@@ -298,14 +298,10 @@ impl Server {
             },
         };
         match workspace::doc_lang(uri) {
-            workspace::DocLang::Xml => Some(inst::classify_xml(
-                &crate::xml::parse_root(&text)?,
-                &modules,
-            )),
-            workspace::DocLang::Json => Some(inst::classify_json(
-                &crate::json::parse_root(&text)?,
-                &modules,
-            )),
+            workspace::DocLang::Xml => Some(inst::classify_xml(&xml::parse_root(&text)?, &modules)),
+            workspace::DocLang::Json => {
+                Some(inst::classify_json(&json::parse_root(&text)?, &modules))
+            }
             _ => None,
         }
     }
@@ -335,13 +331,10 @@ impl Server {
     /// completion/hover/goto blind to the data modules the user actually typed.
     /// A document with no resolvable namespace stays dormant (no unfounded
     /// diagnostics).
-    async fn xml_ctx(
-        &self,
-        uri: &str,
-    ) -> Option<(Rope, crate::xml::XmlDoc, std::sync::Arc<Library>)> {
+    async fn xml_ctx(&self, uri: &str) -> Option<(Rope, xml::XmlDoc, Arc<Library>)> {
         let rope = self.rope_for(uri).await?;
         let text = rope.to_string();
-        let xdoc = crate::xml::parse(&text)?;
+        let xdoc = xml::parse(&text)?;
         let namespaces = distinct_instance_namespaces(&xdoc);
         let _ = self.ensure_instance_namespaces(uri, &namespaces).await;
         let lib = self.snapshot().await.lib?;
@@ -363,11 +356,11 @@ impl Server {
         let Some(elem) = xdoc.element_at(byte) else {
             return Ok(None);
         };
-        let map = crate::inst_map::map_doc(&xdoc, &lib);
+        let map = inst_map::map_doc(&xdoc, &lib);
         let Some(res) = map.resolved(elem) else {
             return Ok(None);
         };
-        let Some(loc) = crate::inst_map::defining_of(&lib, res) else {
+        let Some(loc) = inst_map::defining_of(&lib, res) else {
             return Ok(None);
         };
         let Some(target_rope) = self.rope_for(&loc.url).await else {
@@ -397,11 +390,11 @@ impl Server {
         let Some(elem) = xdoc.element_at(byte) else {
             return Ok(None);
         };
-        let map = crate::inst_map::map_doc(&xdoc, &lib);
+        let map = inst_map::map_doc(&xdoc, &lib);
         let Some(res) = map.resolved(elem) else {
             return Ok(None);
         };
-        let Some(loc) = crate::inst_map::defining_of(&lib, res) else {
+        let Some(loc) = inst_map::defining_of(&lib, res) else {
             return Ok(None);
         };
         let Some(target_rope) = self.rope_for(&loc.url).await else {
@@ -418,7 +411,7 @@ impl Server {
         };
         let mut md = format!(
             "{}\n\n`{}` **`{}`** (module `{}`)",
-            crate::hover::code_fence(&snippet.to_string()),
+            hover::code_fence(&snippet.to_string()),
             node.kind().as_str(),
             node.name(),
             res.module
@@ -448,8 +441,8 @@ impl Server {
             return diagnostic::report(version.to_string(), Vec::new());
         };
         let text = rope.to_string();
-        let mut diags = crate::inst_map::map_doc(&xdoc, &lib).diags;
-        diags.extend(crate::inst_map::value_diags(&xdoc, &text, &lib));
+        let mut diags = inst_map::map_doc(&xdoc, &lib).diags;
+        diags.extend(inst_map::value_diags(&xdoc, &text, &lib));
         let items: Vec<Diagnostic> = diags
             .iter()
             .map(|d| Diagnostic {
@@ -479,17 +472,14 @@ impl Server {
     /// (`module:name`): unlike an XML value's namespace, such a module appears
     /// nowhere in the document's member qualifiers, so it would otherwise stay
     /// uncompiled and its value check would be skipped.
-    async fn json_ctx(
-        &self,
-        uri: &str,
-    ) -> Option<(Rope, crate::json::JsonDoc, std::sync::Arc<Library>)> {
+    async fn json_ctx(&self, uri: &str) -> Option<(Rope, json::JsonDoc, Arc<Library>)> {
         let rope = self.rope_for(uri).await?;
         let text = rope.to_string();
-        let jdoc = crate::json::parse(&text)?;
+        let jdoc = json::parse(&text)?;
         let modules = distinct_member_modules(&jdoc);
         let mut lib = self.ensure_instance_modules(uri, &modules).await;
         if let Some(current) = lib.as_ref() {
-            let extra = crate::jmap::identityref_value_modules(&jdoc, &text, current);
+            let extra = jmap::identityref_value_modules(&jdoc, &text, current);
             if !extra.is_empty()
                 && let Some(next) = self.ensure_known_instance_modules(uri, &extra).await
             {
@@ -515,11 +505,11 @@ impl Server {
         let Some(member) = jdoc.member_at(byte) else {
             return Ok(None);
         };
-        let map = crate::jmap::map(&jdoc, &lib);
+        let map = jmap::map(&jdoc, &lib);
         let Some(res) = map.resolved(member) else {
             return Ok(None);
         };
-        let Some(loc) = crate::inst_map::defining_of(&lib, res) else {
+        let Some(loc) = inst_map::defining_of(&lib, res) else {
             return Ok(None);
         };
         let Some(target_rope) = self.rope_for(&loc.url).await else {
@@ -549,11 +539,11 @@ impl Server {
         let Some(member) = jdoc.member_at(byte) else {
             return Ok(None);
         };
-        let map = crate::jmap::map(&jdoc, &lib);
+        let map = jmap::map(&jdoc, &lib);
         let Some(res) = map.resolved(member) else {
             return Ok(None);
         };
-        let Some(loc) = crate::inst_map::defining_of(&lib, res) else {
+        let Some(loc) = inst_map::defining_of(&lib, res) else {
             return Ok(None);
         };
         let Some(target_rope) = self.rope_for(&loc.url).await else {
@@ -570,7 +560,7 @@ impl Server {
         };
         let mut md = format!(
             "{}\n\n`{}` **`{}`** (module `{}`)",
-            crate::hover::code_fence(&snippet.to_string()),
+            hover::code_fence(&snippet.to_string()),
             node.kind().as_str(),
             node.name(),
             res.module
@@ -597,8 +587,8 @@ impl Server {
             return diagnostic::report(version.to_string(), Vec::new());
         };
         let text = rope.to_string();
-        let mut diags = crate::jmap::map(&jdoc, &lib).diags;
-        diags.extend(crate::jmap::value_diags(&jdoc, &text, &lib));
+        let mut diags = jmap::map(&jdoc, &lib).diags;
+        diags.extend(jmap::value_diags(&jdoc, &text, &lib));
         let items: Vec<Diagnostic> = diags
             .iter()
             .map(|d| Diagnostic {
@@ -762,12 +752,12 @@ impl Server {
     /// and cached until [`Server::invalidate_refidx`] drops it. `None` when
     /// there is no workspace root. Handlers run serially, so the unlocked build
     /// cannot race.
-    async fn ensure_id_graph(&self) -> Option<Arc<crate::idgraph::IdentityGraph>> {
+    async fn ensure_id_graph(&self) -> Option<Arc<idgraph::IdentityGraph>> {
         if let Some(graph) = self.id_graph.read().await.clone() {
             return Some(graph);
         }
         let index = self.ensure_summary_index().await?;
-        let graph = Arc::new(crate::idgraph::IdentityGraph::build(&index));
+        let graph = Arc::new(idgraph::IdentityGraph::build(&index));
         *self.id_graph.write().await = Some(graph.clone());
         Some(graph)
     }
@@ -855,7 +845,7 @@ impl Server {
         let start = Instant::now();
         let files = workspace::walk_yang_files(&root_path);
         let total = files.len();
-        let index = crate::closure::NameIndex::build_owned(files);
+        let index = closure::NameIndex::build_owned(files);
         let names = index.names_len();
         let indexed = index.file_count();
         *self.names.write().await = Some(Arc::new(index));
@@ -891,10 +881,10 @@ impl Server {
             return;
         };
         let mut repo = self.repo.write().await;
-        let mut seeds: Vec<crate::closure::Seed> = Vec::new();
+        let mut seeds: Vec<closure::Seed> = Vec::new();
         for url in &open {
             if let Some(root) = repo.statement(url) {
-                seeds.extend(crate::closure::header_seeds(root));
+                seeds.extend(closure::header_seeds(root));
             }
         }
         // Tier-2 instance modules: every module an open instance document
@@ -908,8 +898,7 @@ impl Server {
         let url_for =
             |p: &std::path::Path| workspace::path_to_url(p).map(|u| workspace::canon_url(&u));
         let resolve_start = Instant::now();
-        let (mut needed, stats) =
-            crate::closure::lazy_closure_urls(index, &names, &seeds, &url_for);
+        let (mut needed, stats) = closure::lazy_closure_urls(index, &names, &seeds, &url_for);
         let resolve_ms = resolve_start.elapsed().as_secs_f64() * 1000.0;
         let resolved = stats.names.saturating_sub(stats.missing.len());
         if !stats.missing.is_empty() {
@@ -1033,7 +1022,7 @@ fn forget_instance_module(map: &mut HashMap<String, BTreeSet<String>>, uri: &str
 /// compiled to validate the value. A document writes a handful of namespaces,
 /// so this is a cheap bounded scan; the result is sorted so seeding is
 /// deterministic (order is immaterial to the closure).
-fn distinct_instance_namespaces(doc: &crate::xml::XmlDoc) -> Vec<String> {
+fn distinct_instance_namespaces(doc: &xml::XmlDoc) -> Vec<String> {
     let mut out = BTreeSet::new();
     for n in &doc.nodes {
         if let Some(ns) = &n.ns {
@@ -1048,7 +1037,7 @@ fn distinct_instance_namespaces(doc: &crate::xml::XmlDoc) -> Vec<String> {
 /// modules a document references. Bare members carry no qualifier: they inherit
 /// their parent object's module, which the enclosing qualified member already
 /// contributed. Sorted for deterministic seeding (order is immaterial).
-fn distinct_member_modules(doc: &crate::json::JsonDoc) -> Vec<String> {
+fn distinct_member_modules(doc: &json::JsonDoc) -> Vec<String> {
     let mut out = BTreeSet::new();
     for m in &doc.members {
         if let Some(module) = &m.module {
@@ -1232,12 +1221,12 @@ impl LanguageServer for Server {
         // new `netconf.semantic` roles would not appear until a document is
         // edited or reopened.
         if semantic_changed {
-            crate::client::Semantics::refresh();
+            client::Semantics::refresh();
         }
         // Vendor-extension declarations feed pull diagnostics, so a settings
         // change must re-pull them; the registry itself is already live for
         // goto/hover (it is read per request).
-        crate::client::Diagnostics::refresh();
+        Diagnostics::refresh();
     }
 
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
@@ -1312,7 +1301,7 @@ impl LanguageServer for Server {
         let Ok(args) = serde_json::from_value::<InsertTemplateArgs>(arg.clone()) else {
             return Ok(None);
         };
-        let Some(new_text) = crate::template::skeleton(&args.kind) else {
+        let Some(new_text) = template::skeleton(&args.kind) else {
             return Ok(None);
         };
         let Ok(uri) = args.uri.parse::<Uri>() else {
@@ -1892,12 +1881,8 @@ impl LanguageServer for Server {
             if let Some(index) = self.ensure_summary_index().await {
                 let modules = schema_idx::module_summaries_from_summary(&index);
                 let items = match lang {
-                    workspace::DocLang::Xml => {
-                        crate::xcomp::handle_summaries(&text, byte, &modules)
-                    }
-                    workspace::DocLang::Json => {
-                        crate::jcomp::handle_summaries(&text, byte, &modules)
-                    }
+                    workspace::DocLang::Xml => xcomp::handle_summaries(&text, byte, &modules),
+                    workspace::DocLang::Json => jcomp::handle_summaries(&text, byte, &modules),
                     _ => Vec::new(),
                 };
                 if !items.is_empty() {
@@ -1921,9 +1906,9 @@ impl LanguageServer for Server {
             // modules outside the compiled closure.
             if let Some(graph) = self.ensure_id_graph().await {
                 let items = match lang {
-                    workspace::DocLang::Xml => crate::idcomp::handle(&rope, byte, &lib, &graph),
+                    workspace::DocLang::Xml => idcomp::handle(&rope, byte, &lib, &graph),
                     workspace::DocLang::Json => {
-                        crate::jcomp::identity_completion(&rope, byte, &lib, &graph)
+                        jcomp::identity_completion(&rope, byte, &lib, &graph)
                     }
                     _ => Vec::new(),
                 };
@@ -1932,8 +1917,8 @@ impl LanguageServer for Server {
                 }
             }
             let items = match lang {
-                workspace::DocLang::Xml => crate::xcomp::handle(&text, byte, &lib),
-                workspace::DocLang::Json => crate::jcomp::handle(&text, byte, &lib),
+                workspace::DocLang::Xml => xcomp::handle(&text, byte, &lib),
+                workspace::DocLang::Json => jcomp::handle(&text, byte, &lib),
                 _ => Vec::new(),
             };
             return Ok(Some(CompletionResponse::Array(items)));
@@ -2026,6 +2011,7 @@ mod tests {
         BTreeSet, HashMap, distinct_instance_namespaces, distinct_member_modules,
         forget_instance_module, note_instance_module,
     };
+    use crate::{json, xml};
 
     #[test]
     fn instance_module_seed_set_is_added_and_removed_per_document() {
@@ -2094,7 +2080,7 @@ mod tests {
     fn distinct_instance_namespaces_include_declared_prefixes() {
         // `urn:extra` is only a prefix declaration (no element is in it), but a
         // value QName can point into it, so it must be seeded too.
-        let doc = crate::xml::parse(
+        let doc = xml::parse(
             r#"<config xmlns="urn:netconf" xmlns:ext="urn:extra">
   <interfaces xmlns="urn:if"><interface/></interfaces>
   <alias xmlns="urn:netconf"/>
@@ -2113,7 +2099,7 @@ mod tests {
 
     #[test]
     fn distinct_member_modules_are_deduplicated() {
-        let doc = crate::json::parse(
+        let doc = json::parse(
             r#"{
   "mod-a:top": { "child": { "mod-b:leaf": 1 } },
   "mod-c:other": {}

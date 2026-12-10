@@ -2,7 +2,7 @@
 //!
 //! Offers the member names that may validly be typed at the caret as snippet
 //! completions, resolved through the JSON instance→schema mapping
-//! ([`crate::jmap`]):
+//! ([`jmap`]):
 //!
 //! - at a fresh member slot in the **root object** → every compiled module's
 //!   top-level data node, always module-qualified (`module:name`, RFC 7951
@@ -28,12 +28,12 @@ use tower_lsp_server::ls_types::{
 };
 use yrepo::{Library, NodeKind, ValueType};
 
-use crate::convert;
 use crate::idgraph::{IdentityGraph, resolve_base};
 use crate::inst::ModuleInfo;
 use crate::jmap;
 use crate::json::{JsonDoc, JsonVal};
 use crate::valcheck::{self, DefaultValue};
+use crate::{convert, idcomp, incomplete};
 
 /// One completable member.
 struct Candidate {
@@ -275,7 +275,7 @@ fn leaf_value_items(
         _ => return None,
     };
     // Inside an existing `"…"` the token start follows the opening quote.
-    let token_start = crate::idcomp::word_start(text, byte);
+    let token_start = idcomp::word_start(text, byte);
     let in_string = text[..token_start].ends_with('"');
     Some(
         values
@@ -301,7 +301,7 @@ fn leaf_value_items(
 /// (ignoring whitespace), inside an object. Returns an empty list for dormant
 /// documents, leaf content, and member-value positions.
 pub fn handle(text: &str, byte: usize, lib: &Library) -> Vec<CompletionItem> {
-    let Some(doc) = crate::incomplete::tolerant_json_at(text, byte) else {
+    let Some(doc) = incomplete::tolerant_json_at(text, byte) else {
         return Vec::new();
     };
     // A leaf with a finite value set (`enumeration`/`bits`): complete its value
@@ -391,7 +391,7 @@ pub fn identity_completion(
     graph: &IdentityGraph,
 ) -> Vec<CompletionItem> {
     let text = rope.to_string();
-    let Some(doc) = crate::incomplete::tolerant_json_at(&text, byte) else {
+    let Some(doc) = incomplete::tolerant_json_at(&text, byte) else {
         return Vec::new();
     };
     let Some(member) = member_at_value(&doc, byte) else {
@@ -414,7 +414,7 @@ pub fn identity_completion(
     if candidates.is_empty() {
         return Vec::new();
     }
-    let token_start = crate::idcomp::word_start(&text, byte);
+    let token_start = idcomp::word_start(&text, byte);
     let range = convert::range_to_lsp(rope, token_start..byte);
     // At a fresh value slot (no opening quote yet) the item must supply the
     // quotes; inside an existing `"…"` it replaces the token bare.
@@ -453,7 +453,7 @@ pub fn identity_completion(
 /// module-qualified. A nested object needs a compiled schema, so it returns
 /// nothing (Tier 2 handles it once a `Library` exists).
 pub fn handle_summaries(text: &str, byte: usize, modules: &[ModuleInfo]) -> Vec<CompletionItem> {
-    let Some(doc) = crate::incomplete::tolerant_json(text) else {
+    let Some(doc) = incomplete::tolerant_json(text) else {
         return Vec::new();
     };
     // Two in-progress root positions: a fresh member slot (preceded by `{` or

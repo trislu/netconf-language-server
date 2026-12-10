@@ -13,6 +13,8 @@ use std::ops::Range;
 use ropey::Rope;
 use yrepo::{Library, Statement, StatementKind};
 
+use crate::goto;
+
 /// The symbol a caret is on (its definition, or a reference to it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Def {
@@ -103,7 +105,7 @@ pub(crate) fn def_at(
     if !is_ref_kind(&stmt.kind) {
         return None;
     }
-    if stmt.kind == K::Type && crate::goto::BUILTIN_TYPES.contains(&local) {
+    if stmt.kind == K::Type && goto::BUILTIN_TYPES.contains(&local) {
         return None;
     }
     let module = module_for(scope, prefix, lib)?.to_string();
@@ -146,7 +148,7 @@ pub(crate) fn find_references(
             if local != def.local {
                 continue;
             }
-            if kind == &K::Type && crate::goto::BUILTIN_TYPES.contains(&local) {
+            if kind == &K::Type && goto::BUILTIN_TYPES.contains(&local) {
                 continue;
             }
             let Some(module) = module_for(scope, prefix, lib) else {

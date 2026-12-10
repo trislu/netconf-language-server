@@ -14,9 +14,9 @@ use std::ops::Range;
 
 use yrepo::{Library, NodeKind, SchemaNode, ValueType};
 
-use crate::depth;
 use crate::inst::{NETCONF_BASE_NS, NETCONF_NOTIFICATION_NS};
 use crate::xml::XmlDoc;
+use crate::{depth, valcheck};
 
 /// A schema node an element maps to: module + arena id.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -471,19 +471,17 @@ pub fn value_diags(doc: &XmlDoc, text: &str, lib: &Library) -> Vec<InstDiag> {
         // compiled module, do not judge the value at all.
         let msg = match &vt {
             ValueType::Identityref { base } => match resolve_xml_identityref(doc, lib, i, &value) {
-                XmlIdentity::Resolved(module, local) => crate::valcheck::check_identityref_value(
+                XmlIdentity::Resolved(module, local) => valcheck::check_identityref_value(
                     lib,
                     &res.module,
                     base.as_deref(),
                     &module,
                     &local,
                 ),
-                XmlIdentity::Malformed => {
-                    crate::valcheck::check_value(lib, &res.module, &vt, &value)
-                }
+                XmlIdentity::Malformed => valcheck::check_value(lib, &res.module, &vt, &value),
                 XmlIdentity::Skip => None,
             },
-            _ => crate::valcheck::check_value(lib, &res.module, &vt, &value),
+            _ => valcheck::check_value(lib, &res.module, &vt, &value),
         };
         if let Some(msg) = msg {
             diags.push(InstDiag {

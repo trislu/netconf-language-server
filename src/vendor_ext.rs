@@ -29,7 +29,7 @@ use tower_lsp_server::ls_types::{
 };
 use yrepo::{Library, Repository, Statement, StatementKind};
 
-use crate::convert;
+use crate::{convert, teal};
 
 /// The target form a declaration names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,9 +66,7 @@ pub(crate) struct ScriptProblem {
 /// hover and goto reuse one sandbox run. The registry owns it; a configuration
 /// read (including a watched-script change) builds a fresh one.
 pub(crate) type ScriptCache = std::sync::Arc<
-    std::sync::Mutex<
-        HashMap<(String, Range<usize>), Result<Vec<crate::teal::Target>, Vec<String>>>,
-    >,
+    std::sync::Mutex<HashMap<(String, Range<usize>), Result<Vec<teal::Target>, Vec<String>>>>,
 >;
 
 /// One compiled script declaration.
@@ -267,7 +265,7 @@ impl Registry {
                         continue;
                     };
                     let lua = match std::fs::read_to_string(root.join(path)) {
-                        Ok(source) => match crate::teal::compile(&source) {
+                        Ok(source) => match teal::compile(&source) {
                             Ok(lua) => lua,
                             Err(errors) => {
                                 script_problems.entry(root.join(path)).or_default().extend(
@@ -546,12 +544,8 @@ fn resolve_site(
             let targets = match cached {
                 Some(result) => result,
                 None => {
-                    let result = crate::teal::normalize_lua(
-                        &script.lua,
-                        site.stmt,
-                        declaring_module,
-                        source,
-                    );
+                    let result =
+                        teal::normalize_lua(&script.lua, site.stmt, declaring_module, source);
                     if let Ok(mut cache) = cache.lock() {
                         cache.insert(key, result.clone());
                     }
@@ -564,7 +558,7 @@ fn resolve_site(
             let mut out = Vec::new();
             for target in targets {
                 match target {
-                    crate::teal::Target::NodeId(path) => {
+                    teal::Target::NodeId(path) => {
                         let Some(node) = lib.resolve_abs_schema_node_id(declaring_module, &path)
                         else {
                             return Err(Problem::Missing {
@@ -582,7 +576,7 @@ fn resolve_site(
                             label: format!("{} `{}`", node.kind().as_str(), node.name()),
                         });
                     }
-                    crate::teal::Target::Selector { scope, steps } => {
+                    teal::Target::Selector { scope, steps } => {
                         let (url, stmt) = resolve_selector(&scope, &steps, &prefixes, docs)?;
                         let range = stmt
                             .arg
@@ -992,7 +986,7 @@ fn walk_map(
 /// statement (a name, or a keyword and its 0-based ordinal).
 fn resolve_selector<'d>(
     scope: &str,
-    steps: &[crate::teal::Step],
+    steps: &[teal::Step],
     prefixes: &HashMap<String, String>,
     docs: &'d dyn ModuleDocs,
 ) -> Result<(String, &'d Statement), Problem> {
@@ -1015,7 +1009,7 @@ fn resolve_selector<'d>(
     let mut stmt = root;
     for step in steps {
         stmt = match step {
-            crate::teal::Step::Name(name) => {
+            teal::Step::Name(name) => {
                 let matches: Vec<&Statement> = stmt
                     .children
                     .iter()
@@ -1038,7 +1032,7 @@ fn resolve_selector<'d>(
                     }
                 }
             }
-            crate::teal::Step::Keyword { keyword, index } => {
+            teal::Step::Keyword { keyword, index } => {
                 let kinds = keyword_kinds(keyword);
                 stmt.children
                     .iter()
@@ -1786,7 +1780,7 @@ mod tests {
 
     #[test]
     fn script_selector_resolves_to_the_annotated_statement() {
-        let lua = crate::teal::compile(include_str!(
+        let lua = teal::compile(include_str!(
             "../examples/015_vendor_script_path/example-script-path.tl"
         ))
         .expect("the example compiles");

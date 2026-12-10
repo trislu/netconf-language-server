@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::vendor_ext;
+
 /// Server configuration, read from the client's `netconf` settings section
 /// (VS Code properties are camelCase, e.g. `netconf.indentSize`).
 #[derive(Deserialize, Default, Debug, Clone)]
@@ -14,7 +16,7 @@ pub(crate) struct Config {
     pub(crate) semantic: SemanticSettings,
     /// Vendor-extension declarations (`netconf.vendorExtensions`, D32–D34).
     #[serde(rename = "vendorExtensions", default)]
-    pub(crate) vendor_extensions: crate::vendor_ext::RawSettings,
+    pub(crate) vendor_extensions: vendor_ext::RawSettings,
 }
 
 impl Config {
@@ -136,12 +138,11 @@ mod tests {
             }
         }))
         .expect("parse netconf config");
-        let (reg, problems) =
-            crate::vendor_ext::Registry::from_settings(&cfg.vendor_extensions, None);
+        let (reg, problems) = vendor_ext::Registry::from_settings(&cfg.vendor_extensions, None);
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(
             reg.get("eve-ext", "annotate").map(|d| d.form),
-            Some(crate::vendor_ext::Form::SchemaNodeId)
+            Some(vendor_ext::Form::SchemaNodeId)
         );
         assert_eq!(
             reg.get("bob-ext", "annotate-scope").unwrap().steps,
@@ -154,7 +155,7 @@ mod tests {
         let cfg: Config = serde_json::from_value(json!({ "indentSize": 4 })).expect("parse");
         assert!(matches!(
             cfg.vendor_extensions,
-            crate::vendor_ext::RawSettings::Map(map) if map.is_empty()
+            vendor_ext::RawSettings::Map(map) if map.is_empty()
         ));
     }
 
@@ -168,8 +169,7 @@ mod tests {
             ]
         }))
         .expect("parse list form");
-        let (reg, problems) =
-            crate::vendor_ext::Registry::from_settings(&cfg.vendor_extensions, None);
+        let (reg, problems) = vendor_ext::Registry::from_settings(&cfg.vendor_extensions, None);
         assert!(problems.is_empty(), "{problems:?}");
         assert!(reg.get("example-schema-node-id", "annotate").is_some());
         assert!(reg.get("bob-ext", "scope").is_some());

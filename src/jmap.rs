@@ -11,9 +11,9 @@ use std::ops::Range;
 
 use yrepo::{Library, NodeKind, SchemaNode, ValueType};
 
-use crate::depth;
 use crate::inst_map::{InstDiag, Resolved};
 use crate::json::{JsonDoc, JsonMember, JsonVal};
+use crate::{depth, valcheck};
 
 /// Result of mapping all members of a JSON document.
 #[derive(Debug, Clone)]
@@ -199,7 +199,7 @@ fn walk(
 /// M4 diagnostics depth: for every present container/list member, report the
 /// required members missing from its value object (for a list: from each entry
 /// object) — mandatory nodes, list keys, and `choice`s with no instantiated
-/// case (see [`crate::depth`]).
+/// case (see [`depth`]).
 fn depth_pass(doc: &JsonDoc, lib: &Library, res: &[Option<Resolved>], diags: &mut Vec<InstDiag>) {
     let mut seen: HashSet<(usize, String)> = HashSet::new();
     for (m, member) in doc.members.iter().enumerate() {
@@ -371,7 +371,7 @@ pub fn value_diags(doc: &JsonDoc, text: &str, lib: &Library) -> Vec<InstDiag> {
             let msg = match &vt {
                 ValueType::Identityref { base } => match value.trim().split_once(':') {
                     Some((module, local)) if lib.module(module).is_some() => {
-                        crate::valcheck::check_identityref_value(
+                        valcheck::check_identityref_value(
                             lib,
                             &res.module,
                             base.as_deref(),
@@ -380,9 +380,9 @@ pub fn value_diags(doc: &JsonDoc, text: &str, lib: &Library) -> Vec<InstDiag> {
                         )
                     }
                     Some(_) => None,
-                    None => crate::valcheck::check_value(lib, &res.module, &vt, &value),
+                    None => valcheck::check_value(lib, &res.module, &vt, &value),
                 },
-                _ => crate::valcheck::check_value(lib, &res.module, &vt, &value),
+                _ => valcheck::check_value(lib, &res.module, &vt, &value),
             };
             if let Some(msg) = msg {
                 diags.push(InstDiag {
@@ -446,7 +446,7 @@ pub fn identityref_value_modules(doc: &JsonDoc, text: &str, lib: &Library) -> Ve
 }
 
 /// Decode an RFC 7951 member value into the canonical text that
-/// [`crate::valcheck::check`] expects: `empty` → `""` from `[null]`; quoted
+/// [`valcheck::check`] expects: `empty` → `""` from `[null]`; quoted
 /// members (string/binary/enumeration/bits) are JSON-unescaped; numbers and
 /// booleans stay literal.
 fn json_value(vt: &ValueType, raw: &str) -> String {

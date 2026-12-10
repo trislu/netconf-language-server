@@ -853,16 +853,16 @@ mod tests {
     }
 
     /// The real `examples/` modules: `example-ietf-interfaces` plus the
-    /// augmenting `example-demo`.
+    /// augmenting `example-instance`.
     fn compile_demo() -> Arc<Library> {
         let mut repo = Repository::new();
         repo.upsert(
             "/example-ietf-interfaces.yang",
-            include_str!("../examples/example-ietf-interfaces.yang"),
+            include_str!("../examples/000_interfaces/example-ietf-interfaces.yang"),
         );
         repo.upsert(
-            "/example-demo.yang",
-            include_str!("../examples/example-demo.yang"),
+            "/example-instance.yang",
+            include_str!("../examples/008_instance_read/example-instance.yang"),
         );
         repo.compile().library.expect("library")
     }
@@ -870,13 +870,13 @@ mod tests {
     #[test]
     fn maps_cross_module_augmented_node_and_defines_to_its_module() {
         let lib = compile_demo();
-        // example-demo augments /if:interfaces/if:interface with `admin-down`
-        // (namespace urn:example:demo); example-ietf-interfaces owns the rest.
+        // example-instance augments /if:interfaces/if:interface with `admin-down`
+        // (namespace urn:example:instance); example-ietf-interfaces owns the rest.
         let text = r#"<interfaces xmlns="urn:example:interfaces">
   <interface>
     <name>eth0</name>
     <enabled>true</enabled>
-    <admin-down xmlns="urn:example:demo">false</admin-down>
+    <admin-down xmlns="urn:example:instance">false</admin-down>
   </interface>
 </interfaces>"#;
         let doc = parse(text).expect("parse");
@@ -895,7 +895,7 @@ mod tests {
             let loc = defining_of(&lib, res).unwrap();
             let url: &str = &loc.url;
             if in_demo {
-                assert!(url.ends_with("example-demo.yang"), "{url}");
+                assert!(url.ends_with("example-instance.yang"), "{url}");
             } else {
                 assert!(url.ends_with("example-ietf-interfaces.yang"), "{url}");
             }

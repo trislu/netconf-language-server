@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!--
+  Feature 009: write an instance document. Put the cursor inside <interface>
+  and press Ctrl+Space: the template/completion offers the children the schema
+  allows (`name`, `enabled`, `admin-down`). Save or keep typing; diagnostics
+  only flag real errors.
+-->
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <interfaces xmlns="urn:example:interfaces">
+    <interface>
+    </interface>
+  </interfaces>
+</config>

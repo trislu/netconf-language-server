@@ -1,0 +1,24 @@
+module example-statement-path {
+    yang-version 1.1;
+    namespace "urn:example:statement-path";
+    prefix d;
+    import example-ietf-interfaces {
+        prefix if;
+    }
+    organization "Example";
+    description "One feature: a statement-path annotation (one-based index).";
+    revision 2026-01-01;
+    extension annotate {
+        argument target {
+            yin-element true;
+        }
+        description "Vendor spelling: one-based statement path.";
+    }
+
+    // Declared in `netconf.vendorExtensions` as:
+    //   { "module": "example-statement-path", "extension": "annotate",
+    //     "argument": "statement-path" }
+    d:annotate "/if:interfaces/if:interface/name/type[1]" {
+        description "One-based path.";
+    }
+}

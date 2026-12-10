@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <!--
   Example NETCONF <config> payload (M1 demo) against the modules in this
-  directory: example-ietf-interfaces.yang + example-demo.yang (which augments
-  /if:interfaces/if:interface with <admin-down> in urn:example:demo).
+  directory: 000_interfaces/example-ietf-interfaces.yang + 008_instance_read/example-instance.yang (which augments
+  /if:interfaces/if:interface with <admin-down> in urn:example:instance).
   Goto/hover: hover an element name → the YANG leaf/container; diagnostics
   flag unknown elements / wrong namespaces.
 -->
@@ -11,7 +11,7 @@
     <interface>
       <name>eth0</name>
       <enabled>true</enabled>
-      <admin-down xmlns="urn:example:demo">1234</admin-down>
+      <admin-down xmlns="urn:example:instance">1234</admin-down>
     </interface>
     <interface>
       <name>eth1</name>
@@ -19,7 +19,7 @@
       <admin-down xmlns="urn:example:none">false</admin-down>
     </interface>
   </interfaces>
-  <system xmlns="urn:example:demo">
+  <system xmlns="urn:example:instance">
     <hostname>switch1</hostname>
     <user>
       <name>admin</name>

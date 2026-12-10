@@ -1,0 +1,19 @@
+// Feature 003: formatting. The layout below is intentionally inconsistent:
+// run Format Document to re-indent it (two spaces per level).
+module example-format{
+    yang-version 1.1;
+        namespace "urn:example:format";
+  prefix f;
+     description "Badly formatted on purpose.";
+  revision 2026-12-01;
+container top {
+  leaf a { type string; }
+      leaf b{
+type uint8;
+        }
+    list items {
+    key "name";
+        leaf name { type string; }
+    }
+  }
+}

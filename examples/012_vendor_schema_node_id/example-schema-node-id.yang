@@ -1,0 +1,25 @@
+module example-schema-node-id {
+    yang-version 1.1;
+    namespace "urn:example:schema-node-id";
+    prefix d;
+    import example-ietf-interfaces {
+        prefix if;
+    }
+    organization "Example";
+    description "Vendor feature 012: a schema-node-id annotation.";
+    revision 2026-01-01;
+    extension annotate {
+        argument target {
+            yin-element true;
+        }
+        description "Demo extension.";
+    }
+
+    // Declared in `netconf.vendorExtensions` as:
+    //   { "module": "example-schema-node-id", "extension": "annotate",
+    //     "argument": "schema-node-id" }
+    // goto/hover on the argument resolve to `interfaces/if:interface`.
+    d:annotate "/if:interfaces/if:interface" {
+        description "Demo annotation.";
+    }
+}

@@ -138,10 +138,10 @@ mod tests {
         // we emit must survive `Uri -> file path` (on Windows, canonicalize
         // yields `\\?\` verbatim paths — hence `dunce` in `canon_url`).
         for name in [
-            "examples/example-demo.yang",
-            "examples/example-ietf-interfaces.yang",
-            "examples/example-netconf-config.xml",
-            "examples/example-netconf-data.json",
+            "examples/008_instance_read/example-instance.yang",
+            "examples/000_interfaces/example-ietf-interfaces.yang",
+            "examples/010_value_validation/value-validation.xml",
+            "examples/010_value_validation/value-validation.json",
         ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
             let url = path_to_url(&path).expect("file url");

@@ -1,0 +1,24 @@
+module example-script-map {
+    yang-version 1.1;
+    namespace "urn:example:script-map";
+    prefix d;
+    import example-ietf-interfaces {
+        prefix if;
+    }
+    organization "Example";
+    description "One feature: a script normalizes a structural spelling.";
+    revision 2026-01-01;
+    extension annotate {
+        argument target {
+            yin-element true;
+        }
+        description "Vendor spelling normalized by 005_script_map.tl.";
+    }
+
+    // Declared in `netconf.vendorExtensions` as:
+    //   { "module": "example-script-map", "extension": "annotate",
+    //     "script": "examples/005_script_map.tl" }
+    d:annotate "interfaces > interface > name > type#1" {
+        description "Structural spelling.";
+    }
+}

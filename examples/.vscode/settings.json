@@ -1,0 +1,30 @@
+{
+    "netconf.vendorExtensions": [
+        {
+            "module": "example-schema-node-id",
+            "extension": "annotate",
+            "argument": "schema-node-id"
+        },
+        {
+            "module": "example-statement-path",
+            "extension": "annotate",
+            "argument": "statement-path"
+        },
+        {
+            "module": "example-statement-map",
+            "extension": "scope",
+            "argument": "statement-map",
+            "steps": ["example-statement-map:step"]
+        },
+        {
+            "module": "example-script-path",
+            "extension": "annotate",
+            "script": "015_vendor_script_path/example-script-path.tl"
+        },
+        {
+            "module": "example-script-map",
+            "extension": "annotate",
+            "script": "016_vendor_script_map/example-script-map.tl"
+        }
+    ]
+}

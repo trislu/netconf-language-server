@@ -538,11 +538,11 @@ mod tests {
         let mut repo = Repository::new();
         repo.upsert(
             "/example-ietf-interfaces.yang",
-            include_str!("../examples/example-ietf-interfaces.yang"),
+            include_str!("../examples/000_interfaces/example-ietf-interfaces.yang"),
         );
         repo.upsert(
-            "/example-demo.yang",
-            include_str!("../examples/example-demo.yang"),
+            "/example-instance.yang",
+            include_str!("../examples/008_instance_read/example-instance.yang"),
         );
         repo.compile().library.expect("library")
     }
@@ -597,7 +597,7 @@ mod tests {
     #[test]
     fn list_entry_body_qualifies_cross_module_augments() {
         let lib = compile_demo();
-        // Inside an interface entry, example-demo augments the interface list
+        // Inside an interface entry, example-instance augments the interface list
         // with admin-down → must be offered module-qualified.
         let (text, byte) = caret(
             r#"{
@@ -614,17 +614,17 @@ mod tests {
         let items = handle(&text, byte, &lib);
         let got = labels(&items);
         assert!(
-            got.contains(&"example-demo:admin-down".to_owned()),
+            got.contains(&"example-instance:admin-down".to_owned()),
             "{got:?}"
         );
         assert!(got.contains(&"enabled".to_owned()), "{got:?}");
         let admin = items
             .iter()
-            .find(|c| c.label == "example-demo:admin-down")
+            .find(|c| c.label == "example-instance:admin-down")
             .unwrap();
         let insert = admin.insert_text.as_deref().unwrap_or("");
         assert!(
-            insert.starts_with("\"example-demo:admin-down\":"),
+            insert.starts_with("\"example-instance:admin-down\":"),
             "{insert}"
         );
     }

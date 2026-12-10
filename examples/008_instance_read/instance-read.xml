@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+  Feature 008: read an instance document. Hover an element name to see the
+  YANG leaf/container, ctrl-click to jump, and the Problems panel flags unknown
+  elements or a wrong namespace. Modules: 000_ietf_interfaces.yang plus
+  008_instance_read.yang (augments the interface with <admin-down>).
+-->
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <interfaces xmlns="urn:example:interfaces">
+    <interface>
+      <name>eth0</name>
+      <enabled>true</enabled>
+      <admin-down xmlns="urn:example:instance">false</admin-down>
+    </interface>
+  </interfaces>
+  <system xmlns="urn:example:instance">
+    <hostname>switch1</hostname>
+    <user>
+      <name>admin</name>
+      <speed>1000</speed>
+    </user>
+  </system>
+</config>

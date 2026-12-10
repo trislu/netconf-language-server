@@ -1,0 +1,26 @@
+// Feature 006: find references and rename. Put the cursor on `speed` and run
+// Find All References: it should list the three uses below plus the rename
+// cascade in the whole workspace.
+module example-references {
+  yang-version 1.1;
+  namespace "urn:example:references";
+  prefix r;
+  description "One typedef used four times.";
+  revision 2026-12-01;
+
+  typedef speed {
+    type uint32;
+  }
+
+  container top {
+    leaf a {
+      type speed;
+    }
+    leaf b {
+      type speed;
+    }
+    leaf c {
+      type speed;
+    }
+  }
+}

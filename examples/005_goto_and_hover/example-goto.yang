@@ -1,0 +1,45 @@
+// Feature 005: go-to-definition and hover. Hover `derived` (the typedef chain),
+// `base` (its target), `if:interface` (the cross-file list) and `speed`
+// (the augmented leaf); ctrl-click each one to jump.
+module example-goto {
+  yang-version 1.1;
+  namespace "urn:example:goto";
+  prefix g;
+  import example-ietf-interfaces {
+    prefix if;
+  }
+  description "Typedefs, uses and a cross-file augment.";
+  revision 2026-12-01;
+
+  typedef base {
+    type string;
+    description "The base typedef.";
+  }
+
+  typedef derived {
+    type base;
+  }
+
+  container config {
+    leaf name {
+      type derived;
+    }
+    uses endpoint;
+  }
+
+  grouping endpoint {
+    leaf ip {
+      type string;
+    }
+    leaf port {
+      type uint16;
+    }
+  }
+
+  // Cursor on `if:interface` jumps to 000_ietf_interfaces.yang.
+  augment "/if:interfaces/if:interface" {
+    leaf mtu {
+      type uint16;
+    }
+  }
+}

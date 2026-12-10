@@ -1,0 +1,57 @@
+// Feature 001: semantic highlighting. Open this file and look at the colours:
+// keywords, identifiers, quoted strings, numbers (range/length), comments and
+// the extension keyword `h:annotate` each get their own class.
+module example-highlight {
+  yang-version 1.1;
+  namespace "urn:example:highlight";
+  prefix h;
+  import example-ietf-interfaces {
+    prefix if;
+  }
+  organization "Example";
+  description "Every token class the highlighter distinguishes.";
+  revision 2026-12-01;
+
+  typedef percentage {
+    type uint8 {
+      range "0..100";
+    }
+    units "percent";
+    description "0 means off, 100 means full.";
+  }
+
+  extension annotate {
+    argument target {
+      yin-element true;
+    }
+    description "Vendor annotation.";
+  }
+
+  container settings {
+    leaf name {
+      type string {
+        length "1..64";
+      }
+    }
+    leaf level {
+      type percentage;
+      default 50;
+    }
+    leaf enabled {
+      type boolean;
+      default "true";
+    }
+  }
+
+  h:annotate "settings" {
+    description "Highlight the extension body too.";
+  }
+
+  augment "/if:interfaces/if:interface" {
+    leaf speed {
+      type uint32 {
+        range "1..100000";
+      }
+    }
+  }
+}

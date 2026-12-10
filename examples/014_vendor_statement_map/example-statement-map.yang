@@ -1,0 +1,45 @@
+module example-statement-map {
+    yang-version 1.1;
+    namespace "urn:example:statement-map";
+    prefix d;
+    import example-ietf-interfaces {
+        prefix if;
+    }
+    organization "Example";
+    description "One feature: a statement-map annotation (root prefix + steps).";
+    revision 2026-01-01;
+    extension scope {
+        argument root {
+            yin-element true;
+        }
+        description "Marks a map root; its argument is a prefix.";
+    }
+    extension step {
+        argument name {
+            yin-element true;
+        }
+        description "One map step; its argument is a name.";
+    }
+    extension tag {
+        argument value {
+            yin-element true;
+        }
+        description "Payload on the target level.";
+    }
+
+    // Declared in `netconf.vendorExtensions` as:
+    //   { "module": "example-statement-map", "extension": "scope",
+    //     "argument": "statement-map",
+    //     "steps": ["example-statement-map:step"] }
+    // The root argument is a prefix; each `d:step` names one statement and the
+    // level that carries payload is the target.
+    d:scope "if" {
+        d:step "interfaces" {
+            d:step "interface" {
+                d:step "name" {
+                    d:tag "base64";
+                }
+            }
+        }
+    }
+}

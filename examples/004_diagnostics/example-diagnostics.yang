@@ -1,0 +1,27 @@
+// Feature 004: diagnostics. Three problems are planted below; open the file and
+// read the Problems panel, then fix each one:
+//   - the import has no matching module (`unresolved import`),
+//   - `no-such-type` is not a builtin or a typedef (`unknown type`),
+//   - `twice` is defined twice (`duplicate definition`).
+module example-diagnostics {
+  yang-version 1.1;
+  namespace "urn:example:diagnostics";
+  prefix d;
+  import missing-module {
+    prefix m;
+  }
+  description "Deliberate diagnostics.";
+  revision 2026-12-01;
+
+  leaf bad {
+    type no-such-type;
+  }
+
+  leaf twice {
+    type string;
+  }
+
+  leaf twice {
+    type string;
+  }
+}

@@ -1,6 +1,6 @@
-module example-demo {
+module example-instance {
     yang-version 1.1;
-    namespace "urn:example:demo";
+    namespace "urn:example:instance";
     prefix d;
     import example-ietf-interfaces {
         prefix if;
@@ -9,7 +9,7 @@ module example-demo {
         prefix foo;
     }
     organization "Example";
-    description "Demo module: augment + grouping + typedef usage.";
+    description "Helper module for the instance examples: augment + system.";
     revision 2026-01-01;
     typedef speed {
         type uint32 {
@@ -48,4 +48,6 @@ module example-demo {
             default false;
         }
     }
+
+
 }

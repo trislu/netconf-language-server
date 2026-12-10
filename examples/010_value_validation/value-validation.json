@@ -4,16 +4,16 @@
       {
         "name": "eth0",
         "enabled": true,
-        "example-demo:admin-down": false
+        "example-instance:admin-down": false
       },
       {
         "name": "eth1",
         "enabled": "zsadf",
-        "example-demo:admin-down": true
+        "example-instance:admin-down": true
       }
     ]
   },
-  "example-demo:system": {
+  "example-instance:system": {
     "hostname": "switch1",
     "ip": "10.0.0.1",
     "port": true,

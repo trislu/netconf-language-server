@@ -116,8 +116,8 @@ mod tests {
                 notifications: Vec::new(),
             },
             ModuleInfo {
-                name: "example-demo".to_owned(),
-                namespace: "urn:example:demo".to_owned(),
+                name: "example-schema-node-id".to_owned(),
+                namespace: "urn:example:schema-node-id".to_owned(),
                 top_data: vec!["system".to_owned()],
                 rpcs: vec!["reset".to_owned()],
                 notifications: Vec::new(),
@@ -172,7 +172,7 @@ mod tests {
         let root = JsonRoot {
             top_keys: vec![
                 "ietf-interfaces:interfaces".to_owned(),
-                "example-demo:system".to_owned(),
+                "example-schema-node-id:system".to_owned(),
             ],
         };
         assert_eq!(

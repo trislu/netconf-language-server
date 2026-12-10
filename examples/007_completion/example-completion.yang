@@ -1,0 +1,33 @@
+// Feature 007: completion. Put the cursor on an empty line inside `settings`
+// and press Ctrl+Space: keywords and the local typedefs appear. Inside the
+// `type` of `rate`, completion offers `speed` and the builtins.
+module example-completion {
+  yang-version 1.1;
+  namespace "urn:example:completion";
+  prefix c;
+  import example-ietf-interfaces {
+    prefix if;
+  }
+  description "A module to try completion in.";
+  revision 2026-12-01;
+
+  typedef speed {
+    type uint32;
+  }
+
+  identity transport;
+  identity ethernet {
+    base transport;
+  }
+
+  container settings {
+    leaf rate {
+      type speed;
+    }
+    leaf transport {
+      type identityref {
+        base transport;
+      }
+    }
+  }
+}

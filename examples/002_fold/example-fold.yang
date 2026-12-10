@@ -1,0 +1,45 @@
+// Feature 002: folding. The blocks below nest deep enough to fold each level,
+// and the one-line grouping is left flat on purpose.
+module example-fold {
+  yang-version 1.1;
+  namespace "urn:example:fold";
+  prefix f;
+  description "Nested blocks for the folding demo.";
+  revision 2026-12-01;
+
+  grouping endpoint {
+    leaf ip { type string; }
+    leaf port { type uint16; }
+  }
+
+  grouping deep {
+    container level1 {
+      container level2 {
+        list level3 {
+          key "name";
+          leaf name { type string; }
+          leaf endpoint {
+            type string;
+            description "Points into level2.";
+          }
+        }
+      }
+    }
+  }
+
+  container top {
+    uses deep;
+    action reset {
+      input {
+        leaf delay {
+          type uint32;
+        }
+      }
+      output {
+        leaf accepted {
+          type boolean;
+        }
+      }
+    }
+  }
+}

@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Boolean literals are marked apart.** `true`/`false` (quoted or not) now
+  carry the `boolean` modifier on their `keyword` token, so themes can colour
+  `keyword.boolean` differently; the NETCONF Light and Dark themes show them
+  blue against the purple keywords. A boolean leaf's `default` argument is
+  included, resolved through the module's own typedef chain.
+- **Two highlight themes with a switch.** The extension ships NETCONF Light and
+  NETCONF Dark as colour themes (`contributes.themes`); the **NETCONF: Choose
+  Highlight Theme** command selects one and remembers the previous theme so
+  *Restore* switches back. The themes set a small editor palette plus every
+  semantic token type, and the per-role `netconf.semantic` overrides keep
+  working on top.
+- **Vendor-extension declarations (`netconf.vendorExtensions`, D32–D34).**
+  A vendor names the target form its extension's argument already is —
+  `schema-node-id` (resolved against the compiled schema), `statement-path`
+  (an absolute statement path) or `statement-map` (a prefix plus a structural
+  selector written with declared step symbols). Declared arguments get
+  go-to-definition, hover, argument completion and a
+  `vendor-extension-target-not-found` diagnostic; a syntactic form that
+  annotates its own module is reported as a `vendor-extension-self-reference`
+  warning. Completion offers the children of the resolved schema node, the
+  statement names and `keyword[N]` segments of the resolved path level, and a
+  map's level names (or the module prefixes at its root). Declarations are a list of `{ module, extension, argument,
+  steps? }` objects, so the settings UI can render one row per declaration; the
+  older `<module>:<extension>` map form is still accepted. The **NETCONF:
+  Declare a Vendor Extension** command asks for the fields and writes the
+  declaration, so the setting never has to be hand-written. The wizard also
+  offers a `script` form and can create the Teal file from a template, and the
+  **NETCONF: Create a Vendor Extension Script** command writes that template on
+  its own.
+- **Numbered, one-feature-per-directory examples.** `examples/` mirrors the
+  feature index: `001_highlight` through `007_completion` cover YANG authoring,
+  `008`–`010` the instance read/write/validation payloads, and `012`–`016` the
+  vendor-extension forms (three target forms and the two Teal scripts), on the
+  shared `000_interfaces` schema. Files inside a directory are named after
+  their YANG module, as convention expects; the number on the directory keeps
+  the reading order, and `examples/.vscode/settings.json` declares the vendor
+  examples for that folder. Configuration problems are reported once
+  as a warning when the setting is read. A `script` declaration is validated
+  like the rest (a path relative to the workspace root that cannot escape it)
+  and compiled once when the configuration is read; a use site then runs the
+  compiled script in the sandbox and resolves the returned selector (scope +
+  steps) or `nodeid` through the same diagnostics, go-to-definition and hover
+  path as the syntactic forms. A script that fails to compile reports its errors
+  as diagnostics on the script's own `.tl` URI (a line each), cleared when a
+  later configuration read fixes or drops the script. Script runs are memoized
+  per (script, annotated statement), and a client that supports dynamic
+  registration gets a `**/*.tl` watcher, so editing a script recompiles the
+  declarations without a configuration change.
+
 ## [0.9.0] - 2026-11-23
 
 No public API change and no parse-output change for valid modules: hover and
@@ -78,6 +129,10 @@ valid YANG modules parse to the same trees.
 
 ### Changed
 
+- **Dependency: `yrepo` 0.8.0** — the hand-written parser (D21) and the folding
+  fix; the temporary local `[patch.crates-io]` override is gone and the lock
+  resolves the released crate. `statement-map` and quoted-boolean completion
+  now behave as the new parser produces.
 - **The extension activates only where there is NETCONF content**
   (`workspaceContains:**/*.yang`, `onLanguage:yang`) instead of on every
   window, and serves the one workspace folder that holds YANG modules. Several

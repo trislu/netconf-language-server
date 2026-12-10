@@ -15,6 +15,12 @@ comments are highlighted by what they are, not just as fixed keywords.
   - *Recolor* the existing classes with a theme or
     [`editor.semanticTokenColorCustomizations`](https://code.visualstudio.com/api/language-extensions/semantic-highlight-guide#customizing-semantic-highlighting)
     (client-side, no server change), in VS Code and in Zed.
+  - *Switch between the two shipped themes* with the **NETCONF: Choose
+    Highlight Theme** command or the normal theme picker: NETCONF Light and
+    NETCONF Dark set a small editor palette plus every semantic token colour,
+    and the command remembers the theme that was active before so *Restore*
+    takes you back. The per-role `netconf.semantic` overrides still apply on top
+    (they pick the token type; the theme colours it).
   - *Change what is classified as what* with `netconf.semantic` (VS Code): a
     per-role object. Each member is one construct family (role) and its value
     picks a semantic token **type** from any standard `SemanticTokenType` plus
@@ -37,6 +43,12 @@ comments are highlighted by what they are, not just as fixed keywords.
     `valueKeyword`, `operator`.
 
   Built-in highlights with no `netconf.semantic` entry needed:
+  - boolean literals (`true`/`false`, quoted or not) carry the **`boolean`**
+    modifier, so a theme can colour `keyword.boolean` apart from the other
+    keywords; the two shipped NETCONF themes do exactly that. This includes a
+    boolean leaf's `default` argument, resolved through the module's own
+    typedef chain (`typedef flag { type boolean; }`), not just a direct
+    `type boolean`.
   - `pattern` arguments (regex strings) use the standard **`regexp`** type;
   - any declaration with a `status deprecated;` child marks its **whole
     subtree** with the standard **`deprecated`** modifier — including the

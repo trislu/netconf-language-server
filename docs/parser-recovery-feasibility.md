@@ -1,6 +1,19 @@
 # Feasibility study — replacing `tree-sitter-yang` in `yrepo`
 
-> Status: **draft for review** (2026-09-10). Decision document, not a plan of
+> Status: **decided 2026-12-09**, and **phase 1 has landed the same day** —
+> Option B, staged as Option F, implemented inside `yrepo` (its decision D21).
+> The hand-written scanner + recursive-descent parser is now the only parser:
+> `tree-sitter` / `tree-sitter-yang` are no longer `yrepo` dependencies. The A/B
+> gate passed on 19 fixtures and 935 parse-clean corpus files (kind, argument,
+> `span()`, children, token stream), the corpus diagnostic histogram has no
+> whole-file collapses or full-document parse ranges, and the language-server
+> highlight corpus reports zero uncovered words. One requirement was amended:
+> the first *Correctness / parity* criterion in §4, because the
+> vendor-extension story
+> ([`vendor-extensions.md`](vendor-extensions.md)) requires an `Unknown`
+> statement body to become a statement list.
+>
+> Originally drafted for review (2026-09-10). Decision document, not a plan of
 > record.
 >
 > Question under study: is it worth replacing the `tree-sitter-yang` grammar +
@@ -32,8 +45,8 @@
   conventions downstream code depends on.
 - **Recommendation:** do **not** chase this as "fix error recovery in
   tree-sitter" (limited) and do **not** leap straight to a PEG grammar
-  (recovery story is weak). The strongest option is a **hand-written scanner
-  + recursive-descent statement parser with explicit statement-boundary
+  (recovery story is weak). The strongest option is a **hand-written scanner +
+  recursive-descent statement parser with explicit statement-boundary
   synchronization**, implemented *inside* `syntax.rs`'s contract, with
   tree-sitter-yang kept as an **A/B oracle** for corpus parity during the
   transition. It gives recovery that is *reasoned about in one place*, and it
@@ -50,7 +63,7 @@
 
 ### 2.1 Call chain
 
-```
+```text
 Repository::upsert(url, source)                     yrepo/src/lib.rs
   └─ Yang::new_opt(text, light)                     yrepo/src/yang.rs
        └─ syntax::parse_opt(source, light)          yrepo/src/syntax.rs   ← THE touch-point
@@ -179,10 +192,17 @@ That is the property a replacement should guarantee.
 
 Derived from §2.2 — treat these as non-negotiable:
 
-**Correctness / parity**
+### Correctness / parity
+
 1. Parse-clean corpus → **identical** `ParsedDoc` (statement tree, ranges,
-   tokens, comments) to today's tree-sitter output. This is the A/B parity
-   bar; it is what makes a transition verifiable.
+   tokens, comments) to today's tree-sitter output, **except inside `Unknown`
+   statement bodies**. This is the A/B parity bar; it is what makes a transition
+   verifiable. The exception is deliberate (amended 2026-12-09): a vendor
+   extension body parses into statements instead of one opaque text run, because
+   the language server must see into it (`vendor-extensions.md` §2.1). The parity
+   harness therefore diffs with `Unknown` subtrees pruned, and new fixtures pin
+   the new shape; the highlight baseline stays byte-identical because none of
+   its files carries a non-empty extension body.
 2. RFC 7950 §14 faithfulness + vendor/`Unknown` tolerance, **including every
    edge case already fixed in the grammar**: `max-elements unbounded;`, bare
    symbol arguments (`m^-X`, `meter^2.second-1`), bare `enum` names with
@@ -197,20 +217,22 @@ Derived from §2.2 — treat these as non-negotiable:
    included), `+` operators, skip of missing/error leaves, and the
    fragment-augmentation outputs for hidden quoted runs.
 
-**Recovery (the whole point)**
-5. Per-site `ParseError`s; **no whole-file collapse** on malformed input; a
+### Recovery (the whole point)
+
+1. Per-site `ParseError`s; **no whole-file collapse** on malformed input; a
    bad statement damages at most itself and its direct descendants, never a
    sibling or the module header.
-6. HTML/XML-mislabeled `*.yang` (first byte `<`) still yields the single
+2. HTML/XML-mislabeled `*.yang` (first byte `<`) still yields the single
    `not-a-yang-document` warning with no error spam.
 
-**Operational**
-7. Whole-document parse per change (no incrementality).
-8. `text_light` remains a parse-time option with identical semantics.
-9. Parse speed and retention at parity or better (baseline: whole-corpus
+### Operational
+
+1. Whole-document parse per change (no incrementality).
+2. `text_light` remains a parse-time option with identical semantics.
+3. Parse speed and retention at parity or better (baseline: whole-corpus
    `inspect` ≈ 0.45–0.6 s; per-file retention dominated by derived model +
    source, *not* CST).
-10. No API change outside `syntax.rs`; keep the header-scan (catalog) and
+4. No API change outside `syntax.rs`; keep the header-scan (catalog) and
     full paths both on the new parser.
 
 ---
@@ -374,6 +396,46 @@ if the derived-model mapping is acceptable. A alone does not satisfy the goal.
    `*.yang` with both the current tree-sitter path and the new path and diffs
    `ParsedDoc` (tree shape + ranges + tokens + comments + errors) on
    parse-clean files, and diffs the *collapse* histogram on the corrupt set.
+
+   The first implementation normalises three things, each of them a tree-sitter
+   defect rather than a policy choice:
+
+   - **Ranges.** Compare `Statement::span()` (keyword .. terminator), not the
+     raw node range: only the grammar node overshoots over trailing whitespace.
+   - **Extension bodies.** A `Unknown` node's children are not compared: turning
+     a `_brace_balanced` text run into statements is this rewrite's purpose
+     (`vendor-extensions.md` §2.1), so the head, argument and span are the only
+     comparable parts.
+   - **Arguments the grammar cannot express.** `find_arg` loses an argument when
+     the grammar attaches the `arg` field to a hidden rule (`min-elements`,
+     `max-elements` return no argument at all — `compile` then records no bound)
+     or to a partial token (`mandatory "true"` yields the one byte `"`). Such a
+     node is recorded, not compared; the hand parser is the correct side.
+   - **Token streams.** The grammar's stream is sorted and filtered before it is
+     compared: the fragment pass appends recovered quoted runs at the end, it
+     leaves layout-dependent whitespace leaves, and it can nest an invented `+`
+     inside a bare argument (`enum n+1`). The extension-body difference is
+     applied on both sides, and a bare argument whose per-keyword token rule is
+     not modelled (`namespace foo`, `default 10.0`, `length 1..255`) is skipped
+     rather than imitated — the highlight baseline gates the visible result.
+
+   The highlight gate needed one recorded deviation from "byte-identical": the
+   grammar *loses* some tokens (the `min-elements`/`max-elements` numbers and
+   the numbers inside `range`/`length`), so the hand parser's stream has six
+   more words that the semantic tokens now colour. The baseline was re-blessed
+   from 275 words / 0 uncovered to 281 words / 0 uncovered: coverage is
+   identical and no previously coloured word lost its colour. The only other
+   visible change is that a quoted boolean's quotes now carry a string token
+   next to the boolean content.
+
+   **Independent oracle after the flip.** The A/B gate compared two yrepo
+   implementations that shared the argument reader, so it could not catch a
+   folding mistake. `yrepo/scripts/pyang/` diffs the whole statement tree
+   against pyang (the reference implementation): 491 + 335 corpus files, zero
+   differences, with the eight files pyang rejects but yrepo recovers being
+   truncated fuzz inputs that still produce local `parse-error` diagnostics. The
+   cross-check found one real bug: multi-line double-quoted arguments kept the
+   indentation of continuation lines instead of folding per RFC 7950 §6.1.3.
    This is the definition of done for every later step.
 1. **Lean header scanner (small, independent win).** Implement the catalog
    scan on the new hand-written scanner (stop after the module header). This
@@ -406,7 +468,7 @@ buys a property (bounded recovery) that grammar hardening cannot.
 | Risk | Mitigation |
 | --- | --- |
 | Silent divergence on valid files | A/B `ParsedDoc` diff over the whole corpus; semantic-token baseline gate |
-| Re-introducing whole-file collapses on corrupt files | Explicit sync recovery (§3/§4.5); collapse histogram in the parity harness |
+| Re-introducing whole-file collapses on corrupt files | Explicit sync recovery (§3 and the *Recovery* criteria in §4); collapse histogram in the parity harness |
 | Range/terminator convention drift breaks format/fold/highlight | Copy conventions verbatim from `syntax.rs`; assert identical ranges in tests |
 | Vendor-`Unknown` and edge-case regressions (`038`–`048` cases) | Re-encode every historical grammar fix as a parser test up front |
 | Cost overrun / abandonment mid-way | Keep tree-sitter path live behind the flag the whole time; the header scanner ships value independently |
@@ -426,6 +488,9 @@ buys a property (bounded recovery) that grammar hardening cannot.
 4. Should the new parser live in `yrepo` (replacing `syntax.rs`) or in a new
    `yang-parser` crate so `tree-sitter-yang` could later be *built on top of*
    it? (Crate boundary affects the maintenance split between the two repos.)
+   **Decided 2026-12-09: inside `yrepo`, replacing `syntax.rs`** (yrepo D21).
+   One fewer publishable unit; `tree-sitter-yang` stays published for its native
+   `.scm` consumers.
 
 ## 10. Appendix — conventions the replacement must copy (checklist)
 
@@ -437,6 +502,8 @@ buys a property (bounded recovery) that grammar hardening cannot.
   strips quotes/whitespace.
 - `Token`: quoted strings are one `String` token, quotes included, never
   split; emit `+` as `Operator`; fragment augmentation folded into the lexer.
+  **Amended:** inside an `Unknown` body the stream becomes real tokens, because
+  the body is parsed rather than skipped (§4, *Correctness / parity* item 1).
 - `text_light`: drop `description`/`reference`/`organization`/`contact` from
   both tree and token stream; skip fragment augmentation.
 - Errors: per-site `(range, message)`, `unexpected` vs `missing`; the

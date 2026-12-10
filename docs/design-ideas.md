@@ -115,7 +115,11 @@ will consider refactoring this language server so it becomes
 they wish, or not expose the actual YANG at all (vendors may introduce their own
 magical extensions).
 
-### 0x002 Introduce scripting for vendor extensions
+### 0x002 Introduce scripting for vendor extensions → promoted: D33
+
+> Design settled 2026-12-09; see
+> [`vendor-extensions.md`](vendor-extensions.md) §6. The paragraph below is the
+> original shelved note, kept as the record of why it was shelved then.
 
 A pyang-style plugin mechanism would genuinely help people who build on YANG
 — statistics, analysis, extension handling. I'm not trying to redo what pyang
@@ -128,21 +132,20 @@ onto a Rust implementation would drag in too much: the meta-info, the semantic
 phases, the Lua environment — more than I can picture ever stabilizing. So I'm
 leaving it alone until some standard defines a protocol for this.
 
-### 0x003 Rethink the YANG parser (predictable error recovery)
+### 0x003 Rethink the YANG parser (predictable error recovery) → promoted: yrepo D21
 
-`yrepo` parses YANG with the `tree-sitter-yang` grammar. tree-sitter's GLR
-error recovery is implicit — `ERROR`/`MISSING` node extents are emergent from
-the grammar, not author-steerable — so one bad statement can collapse a whole
-subtree and cascade unresolved-import/typedef noise into importers. A
-feasibility study is tracked in
-[`docs/parser-recovery-feasibility.md`](parser-recovery-feasibility.md): it
-honours the CST-dropped, whole-document, non-incremental contract of
-`yrepo/src/syntax.rs`, compares keep-and-harden / hand-written recursive
-descent / PEG / LALR / libyang, and recommends a hand-written scanner +
-recursive-descent statement parser whose recovery rule is "emit one error,
-sync to the next `;` at the same depth" — a bounded-damage guarantee
-tree-sitter cannot express — staged with tree-sitter-yang kept as an A/B
-oracle for corpus parity.
+`yrepo` used to parse YANG with the `tree-sitter-yang` grammar. its GLR error
+recovery was implicit — `ERROR`/`MISSING` node extents emergent from the
+grammar, not author-steerable — so one bad statement could collapse a whole
+subtree and cascade unresolved-import/typedef noise into importers. The
+feasibility study
+([`docs/parser-recovery-feasibility.md`](parser-recovery-feasibility.md))
+compared keep-and-harden / hand-written recursive descent / PEG / LALR /
+libyang and recommended a hand-written scanner + recursive-descent statement
+parser whose recovery rule is "emit one error, sync to the next `;` at the same
+depth" — a bounded-damage guarantee tree-sitter cannot express. **Landed
+2026-12-09** (yrepo D21): the hand-written parser is the only parser and the
+tree-sitter dependencies are gone.
 
 ## Log
 
@@ -159,9 +162,9 @@ oracle for corpus parity.
 
 ## 2026-09-08
 
-- [id-03] Fleshed out §0x002 (vendor-extension scripting): a pyang-style plugin
-  mechanism considered, then shelved — Lua-in-Rust ruled out (runtime/plugin
-  friction, unstable surface); left until a standard defines the protocol.
+- [id-03] → promoted: D33 (architecture §13) — removed from this log. The
+  scripting decision was re-opened on 2026-12-09; the shelved Lua-in-Rust note
+  stays in §0x002 as the record of why it was shelved then.
 
 ## 2026-09-09
 
@@ -171,12 +174,17 @@ oracle for corpus parity.
 
 ## 2026-09-10
 
-- [id-05] Parser feasibility study (§0x003): replacing `tree-sitter-yang` in
-  `yrepo` for predictable, bounded error recovery — tree-sitter recovery is
-  emergent and can collapse whole subtrees. Hand-written scanner +
-  recursive-descent parser recommended (Option B/F, ~8–14 days, A/B parity
-  gate); see
-  [`docs/parser-recovery-feasibility.md`](parser-recovery-feasibility.md).
+- [id-05] → promoted: yrepo D21 — removed from this log. The study itself stays
+  at [`docs/parser-recovery-feasibility.md`](parser-recovery-feasibility.md).
+
+## 2026-12-09
+
+- [id-06] Vendor-extension support settled end to end: a declarative
+  `netconf.vendorExtensions` surface for the three target forms (`schema-node-id`,
+  `statement-path`, `statement-map`), plus an in-process Lua/Teal script host for
+  the rest, both gated on the parser rewrite that makes an extension body
+  readable. The Lua decision shelved on 2026-09-08 is reversed by D33. Three
+  phases, one release each; see [`docs/vendor-extensions.md`](vendor-extensions.md).
 
 <!-- Promoted examples:
 - [id-00] … → promoted: D31 (architecture §13/§14) — removed from this log.

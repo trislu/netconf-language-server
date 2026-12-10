@@ -16,8 +16,9 @@ NETCONF instance documents** — XML message envelopes/payloads and RFC 7951 JSO
 instance features were shipped as milestones M0–M5 (see §12 and D18+ in §13).
 
 - Reference implementation skeleton & Design lessons: **`gemcap-language-server`** (MIT — mirror freely).
-- Semantic engine: **`yrepo`** (MIT crate, `0.3` on crates.io; used with its
-  `parallel` feature). Grammar: `tree-sitter-yang` (transitively pulled in by `yrepo`).
+- Semantic engine: **`yrepo`** (MIT crate; used with its `parallel` feature).
+  Parsing is `yrepo`'s hand-written scanner + recursive-descent statement
+  parser (D21); there is no tree-sitter dependency for YANG.
 
 Original LSP feature spec is preserved and re-mapped in §7–§8.
 
@@ -57,8 +58,7 @@ flowchart LR
 | Crate | Owns | Does NOT own |
 | --- | --- | --- |
 | `netconf-language-server` | LSP transport, document store, feature logic, config, VS Code glue | YANG grammar knowledge, semantic model |
-| `yrepo` | parsing, statement/CST model, cross-file compile, symbol tables, effective tree | anything LSP-specific |
-| `tree-sitter-yang` | the grammar | — |
+| `yrepo` | parsing, statement tree, cross-file compile, symbol tables, effective tree | anything LSP-specific |
 
 **[DONE D2]** `yrepo` exposes the statement tree publicly; the server consumes it (hold the repo read-lock while borrowing):
 
@@ -819,10 +819,22 @@ server. Status markers match the sections above.
 | D29 | Where the data↔schema flattening lives | new `yrepo` APIs (`data_children`/`data_child`/`rpc_input`/`rpc_output`/`modules_by_namespace`); no LS-side schema-walk duplication | ✅ **LOCKED (a)** — yrepo (detail: §14) |
 | D30 | Identifier spaces | XML keys on **namespace URI**, JSON on **module name** (RFC 7951 §4), schema-nodeids on scoped prefix; per-node **instance-namespace owner** (`SchemaNode::instance_module`) ≠ `origin_module` for grouping-born nodes | ✅ **LOCKED (a)** — yrepo (§14) |
 | D31 | Leaf *value* checking scope | scalar-reducible only (typedef chain → builtin): `length`/`pattern`, `range`, `enumeration`/`bits`; semantic `identityref`; **`union` fully silent** (RFC 7950 §9.12) | ✅ **LOCKED (M5)** — leafref chase deferred |
+| D32 | Vendor-extension support gate | support everything vs support an allowlist of argument forms | ✅ **DESIGNED** — argument-level LSP support **iff** the argument is `schema-node-id`, `statement-path` or `statement-map`; anything else stays a build-time concern. `netconf.vendorExtensions`: `<module>:<extension>` → `argument` or `script`, plus `steps` for a map. Design in [`vendor-extensions.md`](vendor-extensions.md) §1/§4 |
+| D33 | Vendor-extension script host | in-process `mlua` vs external process vs none | ✅ **DESIGNED** — in-process `mlua` (vendored Lua 5.4) + embedded `tl` compiler; a script only **normalizes** a vendor spelling into a target and never produces LSP output; settings-only paths; sandbox + instruction budget; `.tl` errors pushed to the script URI (deliberate D7 exception) |
+| D34 | Syntactic targeting | statement path vs statement map | ✅ **DESIGNED** — both ship: `statement-path` for one target and may use an ordinal; `statement-map` for several, with declared step symbols and names only. A syntactic annotation whose root is the declaring module is a warning |
 
 **D18–D31** are the instance-document decisions (milestones M0–M5, §12) and
 reflect the shipped state; the `yrepo` additions backing D29–D31 are summarized
 in §14 and documented in `yrepo`'s own docs.
+
+**D32–D34** are the vendor-extension decisions. Their parser dependency landed
+in `yrepo` as D21, and phase 2 landed the declarations, the three target forms
+and all four argument capabilities (completion, diagnostics, goto, hover). The
+phase-3 script host embeds the Teal compiler, compiles a declared script at
+configuration time (compile errors go to the script's own `.tl` URI) and runs it
+in a sandbox from a use site; caching and script file watching remain.
+[`vendor-extensions.md`](vendor-extensions.md) carries the contract, the three
+phases and their exit criteria.
 
 Q&A (answered inline):
 

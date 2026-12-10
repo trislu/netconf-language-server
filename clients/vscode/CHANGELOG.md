@@ -8,6 +8,26 @@ and this extension adheres to [Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-10
+
+Bundles `netconf-language-server` **0.10.0** (vendor extensions, Teal scripts,
+boolean highlighting).
+
+### Added
+
+- **Vendor-extension commands.** *NETCONF: Declare a Vendor Extension* writes a
+  `netconf.vendorExtensions` entry (module, extension, target form or script,
+  map steps), merging with the existing list; *NETCONF: Create a Vendor
+  Extension Script* writes a Teal template with the `Statement`/`Ctx` records
+  and the `normalize` skeleton, and the declare wizard offers to create a
+  missing script.
+- **Two highlight themes.** *NETCONF: Choose Highlight Theme* switches between
+  NETCONF Light and NETCONF Dark (also in the theme picker) and remembers the
+  previous theme so *Restore* switches back.
+- **Boolean highlighting.** `true`/`false` (including a boolean leaf's
+  `default`) carry the `boolean` semantic modifier and are coloured apart from
+  the other keywords in both themes.
+
 ## [0.9.0] - 2026-11-23
 
 Bundled `netconf-language-server` updated to **0.9.0** (no protocol or parse

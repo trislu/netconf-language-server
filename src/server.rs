@@ -17,16 +17,16 @@ use tower_lsp_server::{
     ls_types::{
         CompletionParams, CompletionResponse, ConfigurationItem, Diagnostic, DiagnosticOptions,
         DiagnosticServerCapabilities, DiagnosticSeverity, DidChangeConfigurationParams,
-        DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-        DocumentDiagnosticParams, DocumentDiagnosticReportResult, DocumentFormattingParams,
-        ExecuteCommandOptions, ExecuteCommandParams, FoldingRange, FoldingRangeParams,
-        FoldingRangeProviderCapability, GotoDefinitionParams, GotoDefinitionResponse, Hover,
-        HoverContents, HoverParams, HoverProviderCapability, InitializeParams, InitializeResult,
-        InitializedParams, LSPAny, Location, LocationLink, MarkupContent, MarkupKind,
-        NumberOrString, OneOf, Position, PrepareRenameResponse, Range, ReferenceParams,
-        RenameParams, SemanticTokensParams, SemanticTokensResult, ServerCapabilities, ServerInfo,
-        TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit,
-        Uri, WorkspaceEdit,
+        DidChangeTextDocumentParams, DidChangeWatchedFilesParams, DidCloseTextDocumentParams,
+        DidOpenTextDocumentParams, DocumentDiagnosticParams, DocumentDiagnosticReportResult,
+        DocumentFormattingParams, ExecuteCommandOptions, ExecuteCommandParams, FoldingRange,
+        FoldingRangeParams, FoldingRangeProviderCapability, GotoDefinitionParams,
+        GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability,
+        InitializeParams, InitializeResult, InitializedParams, LSPAny, Location, LocationLink,
+        MarkupContent, MarkupKind, NumberOrString, OneOf, Position, PrepareRenameResponse, Range,
+        ReferenceParams, RenameParams, SemanticTokensParams, SemanticTokensResult,
+        ServerCapabilities, ServerInfo, TextDocumentPositionParams, TextDocumentSyncCapability,
+        TextDocumentSyncKind, TextEdit, Uri, WorkspaceEdit,
     },
 };
 use yrepo::{CatalogIndex, Library, ReferenceIndex, Statement, StatementKind, SummaryIndex};
@@ -37,8 +37,8 @@ use crate::{
     config::Config,
     convert, diagnostic,
     document::Document,
-    fold, format, goto, hover, info, inst, references, schema_idx, semantic_token, warning,
-    workspace,
+    fold, format, goto, hover, info, inst, references, schema_idx, semantic_token, vendor_ext,
+    warning, workspace,
 };
 
 #[derive(Clone)]
@@ -103,6 +103,15 @@ pub(crate) struct Server {
     /// stored value must be **replaceable** after the startup fetch — and it
     /// is read from async handlers, so it must not be a std blocking lock.
     config: RwLock<Config>,
+    /// Validated `netconf.vendorExtensions` declarations (D32–D34), rebuilt
+    /// whenever the configuration changes. Empty until a client sends one.
+    vendor_ext: RwLock<vendor_ext::Registry>,
+    /// Script URIs that carry published compile diagnostics, so a later
+    /// configuration change can clear the ones that no longer apply.
+    script_diag: tokio::sync::Mutex<Vec<Uri>>,
+    /// Whether the client advertised dynamic `didChangeWatchedFiles`
+    /// registration (VS Code does; a bare test client may not).
+    watch_scripts: std::sync::atomic::AtomicBool,
     generation: AtomicU64,
     snap: RwLock<Option<Snapshot>>,
     scan: OnceCell<()>,
@@ -129,6 +138,9 @@ impl Server {
             open_yang: RwLock::new(HashSet::new()),
             docs: Cache::new(u32::MAX as u64), // unbounded; the client controls open buffers
             config: RwLock::new(Config::default()),
+            vendor_ext: RwLock::new(vendor_ext::Registry::default()),
+            script_diag: tokio::sync::Mutex::new(Vec::new()),
+            watch_scripts: std::sync::atomic::AtomicBool::new(false),
             generation: AtomicU64::new(0),
             snap: RwLock::new(None),
             scan: OnceCell::new(),
@@ -146,8 +158,73 @@ impl Server {
     }
 
     /// Store a fresh configuration (startup fetch or live `didChangeConfiguration`).
+    ///
+    /// Vendor-extension declarations are validated here. Their problems have no
+    /// document to attach to, so they are reported once as a `window/showMessage`
+    /// warning (D32/§4.3).
     async fn set_config(&self, config: Config) {
+        let root = self
+            .root_uri
+            .get()
+            .and_then(|uri| workspace::url_to_path(&uri.to_string()));
+        let (registry, problems) =
+            vendor_ext::Registry::from_settings(&config.vendor_extensions, root.as_deref());
+        self.publish_script_diagnostics(&registry).await;
+        *self.vendor_ext.write().await = registry;
         *self.config.write().await = config;
+        if !problems.is_empty() {
+            let mut text = String::from("netconf.vendorExtensions:");
+            for problem in &problems {
+                text.push_str("\n- ");
+                text.push_str(problem);
+            }
+            Window::show(warning!(text)).await;
+        }
+    }
+
+    /// Publish the script compile problems on each script's own URI (a `.tl`
+    /// document is not a YANG document, so the pull path never asks for it),
+    /// and clear the diagnostics of scripts that no longer fail or are gone.
+    async fn publish_script_diagnostics(&self, registry: &vendor_ext::Registry) {
+        let current: Vec<(Uri, Vec<Diagnostic>)> = registry
+            .script_problems
+            .iter()
+            .filter_map(|(path, problems)| {
+                let url = workspace::path_to_url(path)?;
+                let uri: Uri = url.parse().ok()?;
+                let diagnostics = problems
+                    .iter()
+                    .map(|problem| Diagnostic {
+                        range: Range {
+                            start: Position {
+                                line: problem.line.unwrap_or(1).saturating_sub(1),
+                                character: 0,
+                            },
+                            end: Position {
+                                line: problem.line.unwrap_or(1).saturating_sub(1),
+                                character: 0,
+                            },
+                        },
+                        severity: Some(DiagnosticSeverity::ERROR),
+                        source: Some("teal".to_string()),
+                        message: problem.message.clone(),
+                        ..Default::default()
+                    })
+                    .collect();
+                Some((uri, diagnostics))
+            })
+            .collect();
+        let mut published = self.script_diag.lock().await;
+        for stale in published
+            .iter()
+            .filter(|old| !current.iter().any(|(uri, _)| uri == *old))
+        {
+            client::publish_diagnostics(stale.clone(), Vec::new()).await;
+        }
+        for (uri, diagnostics) in &current {
+            client::publish_diagnostics(uri.clone(), diagnostics.clone()).await;
+        }
+        *published = current.into_iter().map(|(uri, _)| uri).collect();
     }
 
     async fn open_doc(&self, uri: &str) -> jsonrpc::Result<std::sync::Arc<Document>> {
@@ -1030,6 +1107,15 @@ impl LanguageServer for Server {
         if let Some(uri) = params.root_uri {
             let _ = self.root_uri.set(uri);
         }
+        let dynamic = params
+            .capabilities
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.did_change_watched_files.as_ref())
+            .and_then(|watched| watched.dynamic_registration)
+            .unwrap_or(false);
+        self.watch_scripts
+            .store(dynamic, std::sync::atomic::Ordering::Relaxed);
 
         // Run the initial workspace scan + closure sync here, blocking the
         // `initialize` response until it finishes. tower-lsp can never emit a
@@ -1090,6 +1176,30 @@ impl LanguageServer for Server {
                 self.set_config(config).await;
             }
         }
+        // A declared script changing recompiles the declarations, which also
+        // resets the script memo and republishes `.tl` diagnostics. Register
+        // the watcher only when the client supports dynamic registration.
+        if self
+            .watch_scripts
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            client::watch_glob("**/*.tl").await;
+        }
+    }
+
+    async fn did_change_watched_files(&self, _: DidChangeWatchedFilesParams) {
+        if let Some(uri) = self.root_uri.get() {
+            let item = ConfigurationItem {
+                scope_uri: Some(uri.clone()),
+                section: Some("netconf".to_owned()),
+            };
+            if let Ok(values) = Workspace::configuration(vec![item]).await
+                && let Some(value) = values.into_iter().next()
+                && let Ok(config) = serde_json::from_value::<Config>(value)
+            {
+                self.set_config(config).await;
+            }
+        }
     }
 
     async fn shutdown(&self) -> jsonrpc::Result<()> {
@@ -1124,6 +1234,10 @@ impl LanguageServer for Server {
         if semantic_changed {
             crate::client::Semantics::refresh();
         }
+        // Vendor-extension declarations feed pull diagnostics, so a settings
+        // change must re-pull them; the registry itself is already live for
+        // goto/hover (it is read per request).
+        crate::client::Diagnostics::refresh();
     }
 
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
@@ -1667,8 +1781,23 @@ impl LanguageServer for Server {
                 return Ok(None);
             };
             let doc = self.open_doc(&uri).await?;
-            let targets =
-                goto::resolve(&doc.rope, root, &uri, byte, &scope, lib).unwrap_or_default();
+            let registry = self.vendor_ext.read().await.clone();
+            let source = doc.rope.to_string();
+            let docs = vendor_ext::RepoDocs { repo: &repo, lib };
+            let declared: Vec<goto::Target> =
+                vendor_ext::goto(&registry, &source, root, &scope, lib, byte, &docs)
+                    .into_iter()
+                    .map(|t| goto::Target {
+                        url: t.url,
+                        target_range: t.range,
+                        origin_range: t.origin,
+                    })
+                    .collect();
+            let targets = if declared.is_empty() {
+                goto::resolve(&doc.rope, root, &uri, byte, &scope, lib).unwrap_or_default()
+            } else {
+                declared
+            };
             (targets, doc.rope.clone())
         };
 
@@ -1724,7 +1853,11 @@ impl LanguageServer for Server {
             let Some(lib) = snap.lib.as_ref() else {
                 return Ok(None);
             };
-            hover::handle(&doc.rope, root, byte, &scope, lib)
+            let registry = self.vendor_ext.read().await.clone();
+            let source = doc.rope.to_string();
+            let docs = vendor_ext::RepoDocs { repo: &repo, lib };
+            vendor_ext::hover(&registry, &source, root, &scope, lib, byte, &docs)
+                .or_else(|| hover::handle(&doc.rope, root, byte, &scope, lib))
         };
         Ok(markdown.map(|value| Hover {
             contents: HoverContents::Markup(MarkupContent {
@@ -1821,6 +1954,18 @@ impl LanguageServer for Server {
         let Some(lib) = snap.lib.as_ref() else {
             return Ok(None);
         };
+        // A declared vendor-extension argument completes from its target form
+        // (schema children, statement children, map step names).
+        let registry = self.vendor_ext.read().await.clone();
+        if !registry.is_empty() {
+            let source = rope.to_string();
+            let docs = vendor_ext::RepoDocs { repo: &repo, lib };
+            if let Some(items) =
+                vendor_ext::completions(&registry, &source, root, &scope, lib, byte, &docs, &rope)
+            {
+                return Ok(Some(CompletionResponse::Array(items)));
+            }
+        }
         let items = completion::handle(root, &rope, byte, &scope, lib, &params);
         drop(repo);
         Ok(items.map(CompletionResponse::Array))
@@ -1853,10 +1998,22 @@ impl LanguageServer for Server {
 
         let mut items = diagnostic::convert(&rope, &snap.diags, &uri);
 
-        // LS-side checks (conflict prefix).
+        // LS-side checks (conflict prefix, declared vendor targets).
         let repo = self.repo.read().await;
         let root = repo.statement(&uri);
         items.extend(diagnostic::conflict_prefix(&rope, root));
+        if let Some(root) = root
+            && let Some(scope) = Self::module_scope(root)
+            && let Some(lib) = snap.lib.as_ref()
+        {
+            let registry = self.vendor_ext.read().await.clone();
+            if !registry.is_empty() {
+                let source = rope.to_string();
+                let docs = vendor_ext::RepoDocs { repo: &repo, lib };
+                let findings = vendor_ext::findings(&registry, &source, root, &scope, lib, &docs);
+                items.extend(diagnostic::from_findings(&rope, &findings));
+            }
+        }
         drop(repo);
 
         Ok(diagnostic::report(generation.to_string(), items))

@@ -50,6 +50,39 @@ macro_rules! warning {
     };
 }
 
+/// Ask the client to watch `pattern` and send `workspace/didChangeWatchedFiles`
+/// when a match changes; the server recompiles the declared scripts then.
+pub(crate) async fn watch_glob(pattern: &str) {
+    let Some(client) = CLIENT_INSTANCE.get() else {
+        return;
+    };
+    let registration = tower_lsp_server::ls_types::Registration {
+        id: "netconf-teal-scripts".to_string(),
+        method: "workspace/didChangeWatchedFiles".to_string(),
+        register_options: Some(serde_json::json!({
+            "watchers": [{ "globPattern": pattern }],
+        })),
+    };
+    // `registerCapability` is a client *request*: spawning keeps the
+    // `initialized` handler (and the stdio test harness, which does not answer
+    // it) from waiting on the client.
+    let client = client.clone();
+    tokio::spawn(async move {
+        let _ = client.register_capability(vec![registration]).await;
+    });
+}
+
+/// Publish diagnostics for a document the pull path never asks about (a `.tl`
+/// script): they are pushed on the script's own URI (D7 exception).
+pub(crate) async fn publish_diagnostics(
+    uri: tower_lsp_server::ls_types::Uri,
+    diagnostics: Vec<tower_lsp_server::ls_types::Diagnostic>,
+) {
+    if let Some(client) = CLIENT_INSTANCE.get() {
+        let _ = client.publish_diagnostics(uri, diagnostics, None).await;
+    }
+}
+
 impl Window {
     /// Fire-and-forget logging for call paths that cannot `await`.
     #[allow(unused)]
@@ -65,6 +98,15 @@ impl Window {
         if let Some(client) = CLIENT_INSTANCE.get() {
             let client = client.clone();
             client.log_message(m.0, m.1).await;
+        }
+    }
+
+    /// A user-visible message (`window/showMessage`), for configuration
+    /// problems that have no document to attach to.
+    pub(crate) async fn show<M: Display>(m: (MessageType, M)) {
+        if let Some(client) = CLIENT_INSTANCE.get() {
+            let client = client.clone();
+            client.show_message(m.0, m.1).await;
         }
     }
 }

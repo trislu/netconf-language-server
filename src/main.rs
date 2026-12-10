@@ -31,6 +31,7 @@ mod server;
 mod teal;
 mod template;
 mod valcheck;
+mod vendor_ext;
 mod workspace;
 mod xcomp;
 mod xml;

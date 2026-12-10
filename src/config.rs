@@ -12,6 +12,9 @@ pub(crate) struct Config {
     /// Semantic-token classification customization (`netconf.semantic`).
     #[serde(rename = "semantic", default)]
     pub(crate) semantic: SemanticSettings,
+    /// Vendor-extension declarations (`netconf.vendorExtensions`, D32–D34).
+    #[serde(rename = "vendorExtensions", default)]
+    pub(crate) vendor_extensions: crate::vendor_ext::RawSettings,
 }
 
 impl Config {
@@ -118,6 +121,58 @@ mod tests {
             }
             _ => panic!("vendorExtension should parse as the fields form"),
         }
+    }
+
+    #[test]
+    fn vendor_extensions_parse_as_the_declaration_map() {
+        let cfg: Config = serde_json::from_value(json!({
+            "indentSize": 2,
+            "vendorExtensions": {
+                "eve-ext:annotate": { "argument": "schema-node-id" },
+                "bob-ext:annotate-scope": {
+                    "argument": "statement-map",
+                    "steps": ["bob-ext:annotate-stmt"]
+                }
+            }
+        }))
+        .expect("parse netconf config");
+        let (reg, problems) =
+            crate::vendor_ext::Registry::from_settings(&cfg.vendor_extensions, None);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(
+            reg.get("eve-ext", "annotate").map(|d| d.form),
+            Some(crate::vendor_ext::Form::SchemaNodeId)
+        );
+        assert_eq!(
+            reg.get("bob-ext", "annotate-scope").unwrap().steps,
+            vec!["bob-ext:annotate-stmt"]
+        );
+    }
+
+    #[test]
+    fn missing_vendor_extensions_default_to_empty() {
+        let cfg: Config = serde_json::from_value(json!({ "indentSize": 4 })).expect("parse");
+        assert!(matches!(
+            cfg.vendor_extensions,
+            crate::vendor_ext::RawSettings::Map(map) if map.is_empty()
+        ));
+    }
+
+    #[test]
+    fn vendor_extensions_accept_the_list_form() {
+        let cfg: Config = serde_json::from_value(json!({
+            "vendorExtensions": [
+                { "module": "example-schema-node-id", "extension": "annotate", "argument": "schema-node-id" },
+                { "module": "bob-ext", "extension": "scope", "argument": "statement-map",
+                  "steps": ["bob-ext:step"] }
+            ]
+        }))
+        .expect("parse list form");
+        let (reg, problems) =
+            crate::vendor_ext::Registry::from_settings(&cfg.vendor_extensions, None);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(reg.get("example-schema-node-id", "annotate").is_some());
+        assert!(reg.get("bob-ext", "scope").is_some());
     }
 
     #[test]

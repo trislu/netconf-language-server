@@ -46,6 +46,27 @@ pub(crate) fn convert(rope: &Rope, diags: &[yrepo::Diagnostic], url: &str) -> Ve
         .collect()
 }
 
+/// Convert vendor-extension findings (byte ranges) into LSP diagnostics.
+pub(crate) fn from_findings(
+    rope: &Rope,
+    findings: &[crate::vendor_ext::Finding],
+) -> Vec<Diagnostic> {
+    findings
+        .iter()
+        .map(|f| Diagnostic {
+            range: convert::range_to_lsp(rope, f.range.clone()),
+            severity: Some(match f.severity {
+                crate::vendor_ext::FindingSeverity::Error => DiagnosticSeverity::ERROR,
+                crate::vendor_ext::FindingSeverity::Warning => DiagnosticSeverity::WARNING,
+            }),
+            code: Some(NumberOrString::String(f.code.to_owned())),
+            source: Some("yang".to_owned()),
+            message: f.message.clone(),
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// LS-side check: two `import`s (or an `import` and the module's own `prefix`)
 /// declaring the same prefix (RFC 7950 §7.1.4).
 pub(crate) fn conflict_prefix(rope: &Rope, root: Option<&Statement>) -> Vec<Diagnostic> {

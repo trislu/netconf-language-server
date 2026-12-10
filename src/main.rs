@@ -28,6 +28,7 @@ mod references;
 mod schema_idx;
 mod semantic_token;
 mod server;
+mod teal;
 mod template;
 mod valcheck;
 mod workspace;

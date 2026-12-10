@@ -10,6 +10,8 @@ import {
     LanguageClient,
     LanguageClientOptions,
 } from "vscode-languageclient/node"
+import { choose_highlight_theme } from "./highlight"
+import { create_vendor_extension_script, declare_vendor_extension } from "./vendor_extension"
 
 const extension_id = "netconf"
 const language_id = "yang"
@@ -145,6 +147,21 @@ function register_commands(context: ExtensionContext, get_client: () => Language
             }),
         )
     }
+
+    // Declare a vendor extension without hand-writing the setting: the wizard
+    // asks for the module, extension, argument form and (for a map) the step
+    // symbols, then merges the item into `netconf.vendorExtensions`.
+    context.subscriptions.push(
+        commands.registerCommand("netconf.declareVendorExtension", () =>
+            declare_vendor_extension(),
+        ),
+        commands.registerCommand("netconf.createVendorExtensionScript", () =>
+            create_vendor_extension_script(),
+        ),
+        commands.registerCommand("netconf.chooseHighlightPalette", () =>
+            choose_highlight_theme(context),
+        ),
+    )
 
     // Restart the language server (useful after changing configuration, or
     // when the server gets into a bad state). `client.restart()` re-runs the

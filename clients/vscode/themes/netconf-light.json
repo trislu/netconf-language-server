@@ -1,0 +1,48 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "NETCONF Light",
+  "type": "light",
+  "semanticHighlighting": true,
+  "colors": {
+    "editor.background": "#ffffff",
+    "editor.foreground": "#000000",
+    "editorLineNumber.foreground": "#237893",
+    "editorLineNumber.activeForeground": "#0b216f",
+    "editorCursor.foreground": "#000000",
+    "editor.selectionBackground": "#add6ff",
+    "editor.selectionHighlightBackground": "#e5ebf1",
+    "editor.wordHighlightBackground": "#575757b8",
+    "editorIndentGuide.background1": "#d3d3d3",
+    "editorIndentGuide.activeBackground1": "#939393"
+  },
+  "semanticTokenColors": {
+    "namespace": "#267f99",
+    "type": "#267f99",
+    "class": "#267f99",
+    "enum": "#267f99",
+    "interface": "#267f99",
+    "struct": "#267f99",
+    "typeParameter": "#267f99",
+    "parameter": "#001080",
+    "variable": "#001080",
+    "property": "#001080",
+    "enumMember": "#0070c1",
+    "event": "#001080",
+    "function": "#795e26",
+    "method": "#795e26",
+    "decorator": "#795e26",
+    "macro": "#af00db",
+    "keyword": "#af00db",
+    "modifier": "#af00db",
+    "comment": {
+      "foreground": "#008000",
+      "italic": true
+    },
+    "string": "#a31515",
+    "number": "#098658",
+    "regexp": "#811f3f",
+    "operator": "#000000",
+    "label": "#001080",
+    "keyword.boolean": "#0000ff"
+  }
+}

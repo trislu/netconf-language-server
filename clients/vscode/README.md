@@ -57,6 +57,13 @@
 - `netconf.indentSize` (default `2`): spaces per indentation level when
   formatting.
 
+- **Highlight themes.** The extension ships two colour themes, **NETCONF Light**
+  and **NETCONF Dark**: pick one in the theme picker, or run the **NETCONF:
+  Choose Highlight Theme** command, which also offers *Restore* for the theme
+  that was active before. The themes set a small editor palette plus the
+  semantic token colours (the rest inherits the `vs`/`vs-dark` defaults), and
+  they compose with `netconf.semantic` below: that setting picks the token type
+  a role emits, and the theme colours every token type.
 - `netconf.semantic` (default `{}`): per-role YANG semantic-highlight
   classification. Each member is one construct family (`moduleName`, `typeRef`,
   `dataNodeName`, `definitionName`, `enumAndBitNames`, `units`, `rangeLength`,
@@ -74,6 +81,23 @@
     "enumAndBitNames": { "token": "enumMember" },
     "units": { "token": "variable", "modifiers": ["readonly"] }
   }
+  ```
+
+- `netconf.vendorExtensions` (default `[]`): declarations of vendor extensions,
+  so their argument gets completion, go-to-definition, hover and a
+  missing-target diagnostic. Each item names the **defining module**, the extension, and the
+  target form its argument already is — or `script`, a Teal file that
+  normalizes a vendor spelling into a target. Rather than writing the setting by
+  hand, run the **NETCONF: Declare a Vendor Extension** command from the
+  palette; the wizard asks for the fields and writes the setting (workspace
+  scope when a folder is open, user settings otherwise), and offers to create a
+  missing script from the template. **NETCONF: Create a Vendor Extension
+  Script** writes that template on its own. Example:
+
+  ```jsonc
+  "netconf.vendorExtensions": [
+    { "module": "example-schema-node-id", "extension": "annotate", "argument": "schema-node-id" }
+  ]
   ```
 
 To render `status deprecated;` declarations **struck through**, add the rule

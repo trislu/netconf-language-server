@@ -29,7 +29,10 @@
   ],
   "activationEvents": [
     "workspaceContains:**/*.yang",
-    "onLanguage:yang"
+    "onLanguage:yang",
+    "onCommand:netconf.declareVendorExtension",
+    "onCommand:netconf.createVendorExtensionScript",
+    "onCommand:netconf.chooseHighlightPalette"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -53,6 +56,18 @@
       {
         "command": "netconf.restart",
         "title": "NETCONF: Restart Language Server"
+      },
+      {
+        "command": "netconf.declareVendorExtension",
+        "title": "NETCONF: Declare a Vendor Extension"
+      },
+      {
+        "command": "netconf.createVendorExtensionScript",
+        "title": "NETCONF: Create a Vendor Extension Script"
+      },
+      {
+        "command": "netconf.chooseHighlightPalette",
+        "title": "NETCONF: Choose Highlight Theme"
       }
     ],
     "languages": [
@@ -76,6 +91,55 @@
           "minimum": 2,
           "maximum": 8,
           "description": "Number of spaces used per indentation level when formatting YANG"
+        },
+        "netconf.vendorExtensions": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "Declare vendor extensions so their argument gets completion, go-to-definition, hover and a missing-target diagnostic.",
+          "items": {
+            "type": "object",
+            "required": [
+              "module",
+              "extension"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "module": {
+                "type": "string",
+                "markdownDescription": "The module that **defines** the extension (a module name, not a prefix)."
+              },
+              "extension": {
+                "type": "string",
+                "markdownDescription": "The extension's name without a prefix, e.g. `annotate`."
+              },
+              "argument": {
+                "type": "string",
+                "enum": [
+                  "schema-node-id",
+                  "statement-path",
+                  "statement-map"
+                ],
+                "markdownEnumDescriptions": [
+                  "The argument is an absolute schema-node-id, resolved against the compiled schema.",
+                  "The argument is an absolute path through the statement tree, e.g. `/if:interfaces/must[0]`.",
+                  "The argument is a module prefix and the body lists the steps (fill in `steps`)."
+                ],
+                "markdownDescription": "Which target form the extension's argument already is."
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "markdownDescription": "Only for `statement-map`: the `<module>:<extension>` symbols that introduce a step."
+              },
+              "script": {
+                "type": "string",
+                "markdownDescription": "Normalizer script (not supported yet)."
+              }
+            }
+          }
         },
         "netconf.semantic": {
           "type": "object",
@@ -130,7 +194,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true,
@@ -186,7 +251,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -241,7 +307,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -296,7 +363,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -351,7 +419,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -408,7 +477,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true,
@@ -465,7 +535,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -520,7 +591,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -575,7 +647,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -632,7 +705,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true,
@@ -689,7 +763,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -744,7 +819,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -799,7 +875,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -856,7 +933,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true,
@@ -915,7 +993,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -970,7 +1049,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -1025,7 +1105,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -1080,7 +1161,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -1135,7 +1217,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -1190,7 +1273,8 @@
                       "async",
                       "modification",
                       "documentation",
-                      "defaultLibrary"
+                      "defaultLibrary",
+                      "boolean"
                     ]
                   },
                   "uniqueItems": true
@@ -1207,7 +1291,19 @@
       "[yang]": {
         "editor.semanticHighlighting.enabled": true
       }
-    }
+    },
+    "themes": [
+      {
+        "label": "NETCONF Light",
+        "uiTheme": "vs",
+        "path": "./themes/netconf-light.json"
+      },
+      {
+        "label": "NETCONF Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/netconf-dark.json"
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run package",

@@ -1746,15 +1746,42 @@ mod tests {
     fn config_rejects_a_script_outside_the_workspace() {
         let root = std::path::Path::new("/workspace");
         let (reg, problems) = registry_in(
-            json!({
-                "a:absolute": { "script": "/etc/passwd" },
-                "a:escape": { "script": "../outside.tl" }
-            }),
+            json!({ "a:escape": { "script": "../outside.tl" } }),
             Some(root),
         );
         assert!(reg.is_empty(), "{reg:?}");
-        assert_eq!(problems.len(), 2, "{problems:?}");
-        assert!(problems.iter().any(|p| p.contains("relative")));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("inside the workspace"), "{problems:?}");
+    }
+
+    /// An absolute path is rejected as "relative to the workspace root". The
+    /// spelling depends on the platform: `/etc/passwd` is not `is_absolute()`
+    /// on Windows (it has a root but no drive), so it reaches the containment
+    /// check instead.
+    #[cfg(unix)]
+    #[test]
+    fn config_rejects_an_absolute_script_path() {
+        let root = std::path::Path::new("/workspace");
+        let (reg, problems) = registry_in(
+            json!({ "a:absolute": { "script": "/etc/passwd" } }),
+            Some(root),
+        );
+        assert!(reg.is_empty(), "{reg:?}");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("relative"), "{problems:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn config_rejects_an_absolute_script_path() {
+        let root = std::path::Path::new("C:\\workspace");
+        let (reg, problems) = registry_in(
+            json!({ "a:absolute": { "script": "C:\\etc\\passwd" } }),
+            Some(root),
+        );
+        assert!(reg.is_empty(), "{reg:?}");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("relative"), "{problems:?}");
     }
 
     #[test]

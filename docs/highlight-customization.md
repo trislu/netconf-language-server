@@ -77,12 +77,12 @@ this:
 
 Two complementary layers:
 
-- **Layer 1 — theming (client-side, no server change).** Document a recommended
-  `editor.semanticTokenColorCustomizations` block for the announced classes,
-  plus per-type theming guidance. Users wanting only a different look
-  stop here. (Semantic token *styles* are read by VS Code at the theme layer
-  without a language override, so they are opt-in via user settings/theme, not
-  a language-scoped extension default.)
+- **Layer 1 — theming (client-side, no server change).** Recolour the announced
+  classes through `editor.semanticTokenColorCustomizations`. Users wanting only
+  a different look stop here. The *setting* cannot be language-scoped (its
+  bracketed keys select a colour theme), but a rule *selector* can carry a
+  language id (`namespace:yang`), so the shipped palettes are written as
+  ordinary user-setting rules scoped to `yang`.
 - **Layer 2 — classification config (server-side).** `netconf.semantic` is a
   **per-role struct**: every supported role is a member, and its value picks
   the token **type** (any standard `SemanticTokenType`) plus optional
@@ -128,15 +128,16 @@ preserve current output exactly.
 
 ## Implementation status
 
-Landing commit implements Phases 2–5 of the plan below; Phase 1 is **guidance
-only** — the recommended `editor.semanticTokenColorCustomizations` block is
-documented, not shipped, because VS Code reads that setting at the theme layer
-(no language override), so a `[yang]`-scoped extension default would be
-silently ignored.
+Landing commit implements Phases 2–5 of the plan below. Phase 1 ships as the
+`netconf.highlightPalette` setting (`theme`, `netconf-light`, `netconf-dark`):
+a palette is applied by writing `editor.semanticTokenColorCustomizations` rules
+whose selectors end in `:yang`. A `[yang]`-scoped *setting* would be ignored,
+but a language-scoped *selector* is honoured, so no colour theme is switched
+and other languages are unaffected.
 
 | Phase | What landed | Where |
 | ----- | ----------- | ----- |
-| 1 — theming layer | color-recipe guidance (no server change) | [`features/01-yang-highlight.md`](features/01-yang-highlight.md) |
+| 1 — theming layer | `netconf.highlightPalette` writing `:yang`-scoped rules (no server change) | [`features/01-yang-highlight.md`](features/01-yang-highlight.md) |
 | 2 — full standard legend + stable default | announce the full `SemanticTokenType` / `SemanticTokenModifier` sets; unconfigured roles keep built-in output (baseline coverage test green) | `src/semantic_token.rs` `Class::ALL`/`Modifier::ALL` / `capability` |
 | 3 — config plumbing | `netconf.semantic` (per-role `token`+`modifiers` struct) in `Config`, forwarded client-side, logged at startup | `src/config.rs`, `clients/vscode/package.json`, `src/server.rs` `semantic_tokens_full` |
 | 4 — classification engine | per-*role* classification (`Style`); every role → any standard type + modifiers | `src/semantic_token.rs` (`Class`, `Modifier`, `Role`, `Style`) |
@@ -156,11 +157,11 @@ silently ignored.
 
 ## Phased plan (as executed)
 
-1. **Phase 1 — theming layer.** Document
-   `editor.semanticTokenColorCustomizations`; add a recommended scheme +
-   README section. *Checkpoint:* users recolor via VS Code settings with no
-   server change. *(Done as guidance only — a bundled `[yang]` default cannot
-   work: the setting is read unscoped at the theme layer.)*
+1. **Phase 1 — theming layer.** Write the palettes through
+   `editor.semanticTokenColorCustomizations`; also document a recommended
+   scheme in the README. *Checkpoint:* users recolor via VS Code settings with
+   no server change. (Done as `netconf.highlightPalette`; the rules carry a
+   `:yang` selector because the setting itself cannot be language-scoped.)
 2. **Phase 2 — full standard legend + stable default.** ✅ Announce the full
    standard `SemanticTokenType`/`SemanticTokenModifier` sets; unconfigured
    roles keep the historic classification.

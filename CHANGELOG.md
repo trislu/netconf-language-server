@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-10
+
+No public API change; YANG parse output is unchanged for valid modules.
+
+### Changed
+
+- **Highlight palettes no longer switch the colour theme.**
+  `netconf.highlightPalette` (`theme` / `netconf-light` / `netconf-dark`) writes
+  `editor.semanticTokenColorCustomizations` rules whose selectors carry the
+  `yang` language id (`namespace:yang`, `comment:yang`, …), so only YANG
+  semantic tokens are recoloured. Selecting a palette can no longer flatten
+  TextMate-grammar languages — the Teal vendor scripts (`*.tl`), Markdown, JSON,
+  XML and diff keep their syntax colours. `contributes.themes` and the two
+  bundled theme files are gone, and the **NETCONF: Choose Highlight Theme**
+  command is now **NETCONF: Choose Highlight Palette**.
+
 ## [0.10.0] - 2026-12-10
 
 ### Added

@@ -57,13 +57,14 @@
 - `netconf.indentSize` (default `2`): spaces per indentation level when
   formatting.
 
-- **Highlight themes.** The extension ships two colour themes, **NETCONF Light**
-  and **NETCONF Dark**: pick one in the theme picker, or run the **NETCONF:
-  Choose Highlight Theme** command, which also offers *Restore* for the theme
-  that was active before. The themes set a small editor palette plus the
-  semantic token colours (the rest inherits the `vs`/`vs-dark` defaults), and
-  they compose with `netconf.semantic` below: that setting picks the token type
-  a role emits, and the theme colours every token type.
+- `netconf.highlightPalette` (default `"theme"`): colour palette for YANG
+  semantic tokens. `"netconf-light"` and `"netconf-dark"` write
+  `editor.semanticTokenColorCustomizations` rules scoped to the `yang` language
+  (`namespace:yang`), so only YANG is recoloured — the UI theme and every other
+  language keep their colours. `"theme"` removes the rules. The same switch is
+  available as **NETCONF: Choose Highlight Palette**. The palettes compose with
+  `netconf.semantic` below: that setting picks the token type a role emits, and
+  the palette colours every token type.
 - `netconf.semantic` (default `{}`): per-role YANG semantic-highlight
   classification. Each member is one construct family (`moduleName`, `typeRef`,
   `dataNodeName`, `definitionName`, `enumAndBitNames`, `units`, `rangeLength`,

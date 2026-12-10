@@ -10,7 +10,7 @@ import {
     LanguageClient,
     LanguageClientOptions,
 } from "vscode-languageclient/node"
-import { choose_highlight_theme } from "./highlight"
+import { apply_highlight_palette, choose_highlight_palette } from "./highlight"
 import { create_vendor_extension_script, declare_vendor_extension } from "./vendor_extension"
 
 const extension_id = "netconf"
@@ -159,8 +159,19 @@ function register_commands(context: ExtensionContext, get_client: () => Language
             create_vendor_extension_script(),
         ),
         commands.registerCommand("netconf.chooseHighlightPalette", () =>
-            choose_highlight_theme(context),
+            choose_highlight_palette(),
         ),
+    )
+
+    // Keep the YANG-only palette rules in sync with `netconf.highlightPalette`.
+    // The setting is a plain enum, so the command and the settings UI take the
+    // same path; nothing here touches `workbench.colorTheme`.
+    context.subscriptions.push(
+        workspace.onDidChangeConfiguration((e) => {
+            if (e.affectsConfiguration("netconf.highlightPalette")) {
+                void apply_highlight_palette()
+            }
+        }),
     )
 
     // Restart the language server (useful after changing configuration, or
@@ -199,6 +210,10 @@ function register_commands(context: ExtensionContext, get_client: () => Language
 
 export async function activate(context: ExtensionContext) {
     log(`activating extension ${extension_id}...`)
+
+    // Applied before the server starts: the palette is a client-side setting
+    // and must reach a window that serves no folder too.
+    void apply_highlight_palette()
 
     // Registered first so that even a window which serves nothing answers its
     // own commands.

@@ -15,12 +15,16 @@ comments are highlighted by what they are, not just as fixed keywords.
   - *Recolor* the existing classes with a theme or
     [`editor.semanticTokenColorCustomizations`](https://code.visualstudio.com/api/language-extensions/semantic-highlight-guide#customizing-semantic-highlighting)
     (client-side, no server change), in VS Code and in Zed.
-  - *Switch between the two shipped themes* with the **NETCONF: Choose
-    Highlight Theme** command or the normal theme picker: NETCONF Light and
-    NETCONF Dark set a small editor palette plus every semantic token colour,
-    and the command remembers the theme that was active before so *Restore*
-    takes you back. The per-role `netconf.semantic` overrides still apply on top
-    (they pick the token type; the theme colours it).
+  - *Switch between the two shipped palettes* with the **NETCONF: Choose
+    Highlight Palette** command or the `netconf.highlightPalette` setting.
+    NETCONF Light and NETCONF Dark write
+    `editor.semanticTokenColorCustomizations` rules whose selectors carry the
+    `yang` language id (`namespace:yang`, `comment:yang`, …), so only YANG
+    semantic tokens are recoloured: the UI theme, TextMate grammars and every
+    other language (Markdown, JSON, XML, the Teal `*.tl` scripts) keep their
+    own colours. `theme` (the default) removes those rules again. The per-role
+    `netconf.semantic` overrides still apply on top (they pick the token type;
+    the palette colours it).
   - *Change what is classified as what* with `netconf.semantic` (VS Code): a
     per-role object. Each member is one construct family (role) and its value
     picks a semantic token **type** from any standard `SemanticTokenType` plus

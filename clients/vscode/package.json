@@ -19,7 +19,7 @@
     "workspace",
     "ui"
   ],
-  "version": "0.10.0",
+  "version": "0.11.0",
   "engines": {
     "vscode": "^1.125.0"
   },
@@ -67,7 +67,7 @@
       },
       {
         "command": "netconf.chooseHighlightPalette",
-        "title": "NETCONF: Choose Highlight Theme"
+        "title": "NETCONF: Choose Highlight Palette"
       }
     ],
     "languages": [
@@ -91,6 +91,21 @@
           "minimum": 2,
           "maximum": 8,
           "description": "Number of spaces used per indentation level when formatting YANG"
+        },
+        "netconf.highlightPalette": {
+          "type": "string",
+          "enum": [
+            "theme",
+            "netconf-light",
+            "netconf-dark"
+          ],
+          "default": "theme",
+          "enumDescriptions": [
+            "Write no rules; the active colour theme colours YANG semantic tokens.",
+            "Recolour YANG semantic tokens with the NETCONF light palette.",
+            "Recolour YANG semantic tokens with the NETCONF dark palette."
+          ],
+          "markdownDescription": "Colour palette for YANG semantic tokens. A palette is applied as `editor.semanticTokenColorCustomizations` rules whose selectors carry the `yang` language id (`namespace:yang`), so the UI theme, TextMate grammars and every other language keep their colours. `theme` removes those rules again. The light palette assumes a light editor background and the dark palette a dark one."
         },
         "netconf.vendorExtensions": {
           "type": "array",
@@ -1291,19 +1306,7 @@
       "[yang]": {
         "editor.semanticHighlighting.enabled": true
       }
-    },
-    "themes": [
-      {
-        "label": "NETCONF Light",
-        "uiTheme": "vs",
-        "path": "./themes/netconf-light.json"
-      },
-      {
-        "label": "NETCONF Dark",
-        "uiTheme": "vs-dark",
-        "path": "./themes/netconf-dark.json"
-      }
-    ]
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run package",

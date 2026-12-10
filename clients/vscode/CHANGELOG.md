@@ -8,6 +8,22 @@ and this extension adheres to [Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-10
+
+Bundles `netconf-language-server` **0.11.0** (highlight palettes applied as
+YANG-scoped semantic token rules).
+
+### Changed
+
+- **Highlight palettes are YANG-scoped and no longer switch the colour theme.**
+  `netconf.highlightPalette` (`"theme"` by default, plus `"netconf-light"` and
+  `"netconf-dark"`) writes `editor.semanticTokenColorCustomizations` rules
+  ending in `:yang`, so switching a palette leaves the UI theme, TextMate
+  grammars and other languages untouched. The two bundled colour themes and
+  their `contributes.themes` entries are removed — while selected they flattened
+  every TextMate language, including the Teal `*.tl` scripts. *NETCONF: Choose
+  Highlight Theme* is now *NETCONF: Choose Highlight Palette*.
+
 ## [0.10.0] - 2026-12-10
 
 Bundles `netconf-language-server` **0.10.0** (vendor extensions, Teal scripts,

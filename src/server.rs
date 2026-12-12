@@ -1773,15 +1773,16 @@ impl LanguageServer for Server {
             let registry = self.vendor_ext.read().await.clone();
             let source = doc.rope.to_string();
             let docs = vendor_ext::RepoDocs { repo: &repo, lib };
-            let declared: Vec<goto::Target> =
-                vendor_ext::goto(&registry, &source, root, &scope, lib, byte, &docs)
-                    .into_iter()
-                    .map(|t| goto::Target {
-                        url: t.url,
-                        target_range: t.range,
-                        origin_range: t.origin,
-                    })
-                    .collect();
+            let declared: Vec<goto::Target> = vendor_ext::goto(
+                &registry, &source, root, &scope, lib, byte, &docs, &doc.rope, &uri,
+            )
+            .into_iter()
+            .map(|t| goto::Target {
+                url: t.url,
+                target_range: t.range,
+                origin_range: t.origin,
+            })
+            .collect();
             let targets = if declared.is_empty() {
                 goto::resolve(&doc.rope, root, &uri, byte, &scope, lib).unwrap_or_default()
             } else {
@@ -1845,8 +1846,10 @@ impl LanguageServer for Server {
             let registry = self.vendor_ext.read().await.clone();
             let source = doc.rope.to_string();
             let docs = vendor_ext::RepoDocs { repo: &repo, lib };
-            vendor_ext::hover(&registry, &source, root, &scope, lib, byte, &docs)
-                .or_else(|| hover::handle(&doc.rope, root, byte, &scope, lib))
+            vendor_ext::hover(
+                &registry, &source, root, &scope, lib, byte, &docs, &doc.rope,
+            )
+            .or_else(|| hover::handle(&doc.rope, root, byte, &scope, lib))
         };
         Ok(markdown.map(|value| Hover {
             contents: HoverContents::Markup(MarkupContent {

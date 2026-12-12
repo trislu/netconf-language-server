@@ -176,7 +176,7 @@ fn prefix_target(
 
 /// Goto for a schema-node-id argument: the node at the segment under the
 /// caret, or the import binding when the caret is on a segment's prefix.
-fn path_target(
+pub(crate) fn path_target(
     rope: &Rope,
     root: &Statement,
     arg: &yrepo::Argument,

@@ -99,7 +99,7 @@ fn binding_snippet(
 }
 
 /// A prefixed reference: show what module the prefix binds to.
-fn prefixed_ref(
+pub(crate) fn prefixed_ref(
     rope: &Rope,
     root: &Statement,
     scope: &str,
@@ -147,7 +147,7 @@ fn enum_owner_name(owner: &Statement, name: &str) -> Option<String> {
 /// Hover for a schema-node-id argument: the node at the segment under the
 /// caret, or the prefix binding when the caret is on a segment's prefix.
 /// `label` names the last segment; earlier ones are "path node".
-fn path_hover(
+pub(crate) fn path_hover(
     rope: &Rope,
     root: &Statement,
     arg: &yrepo::Argument,

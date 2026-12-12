@@ -8,6 +8,22 @@ and this extension adheres to [Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
+Bundles `netconf-language-server` **0.11.1** (formatter and vendor-extension
+hover/goto fixes).
+
+### Fixed
+
+- **Formatting keeps the source's blank lines.** Format Document re-indents
+  statements without deleting the blank lines that group them, and a comment
+  trailing a statement stays on that statement's line, so the document's line
+  count no longer changes.
+- **A declared `schema-node-id` argument answers per path segment.** Hover and
+  goto on an ancestor segment describe that segment's node, or the `import`
+  binding its prefix names, as they do under a standard `augment`/`deviation`
+  argument; only the last segment reports the declared target.
+
 ## [0.11.0] - 2026-12-10
 
 Bundles `netconf-language-server` **0.11.0** (highlight palettes applied as

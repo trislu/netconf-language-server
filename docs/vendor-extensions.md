@@ -59,6 +59,12 @@ Four capabilities, all of them on the target and none of them on the payload:
 A map yields several targets, so goto answers with several locations; that is
 what `textDocument/definition` is for, and no new request method is needed.
 
+A `schema-node-id` is a path, so its argument answers per segment exactly as a
+standard `augment`/`deviation`/`leafref` `path` argument does: the node an
+ancestor segment names, or the `import` binding a segment's prefix names,
+answers for that segment. Only the last segment is the declared target, so a
+caret on an ancestor never reports the target node.
+
 Two things the server deliberately does not do:
 
 - **read the payload.** A map's payload and an annotated statement's extra
@@ -361,7 +367,8 @@ The argument is an absolute `schema-node-id`, resolved from the declaring
 module's prefix map, so a vendor delta module targets a standard module it
 imports. Predicates are stripped segment-wise, as
 `resolve_abs_schema_node_id` already does, and `+`-concatenated strings are
-tolerated because `src/pathref.rs` reads the raw argument.
+tolerated because `src/pathref.rs` reads the raw argument. Hover and goto read
+the same segments, so they answer for the segment under the caret (§1.2).
 
 This is the only form that needs no new resolver. It also names a node, never a
 statement.

@@ -11,7 +11,10 @@ whole statements (comments are kept and re-indented with their statement).
   When it runs: automatically; fold arrows appear as soon as a module is open
   or edited, and you toggle regions with the editor's gutter or fold commands.
 - **Formatting**: rewrites the whole document, aligning statements under their
-  keyword. When it runs: on the editor's *Format Document* action (and
+  keyword. Blank lines between statements, and at the start and end of a
+  block, are kept as written, as is a comment that trails a statement on its
+  line, so the edit re-indents without changing the document's line count.
+  When it runs: on the editor's *Format Document* action (and
   format-on-save when you enable it). **Customization**: the indentation
   width is set by `netconf.indentSize` (default `2`).
 - **Limitations**

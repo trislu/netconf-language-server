@@ -1109,6 +1109,12 @@ pub(crate) fn findings(
 }
 
 /// Goto targets for the use site at `byte`.
+///
+/// A `schema-node-id` is a path, so a caret on an ancestor segment answers for
+/// that segment — its node, or the `import` binding its prefix names — exactly
+/// as a standard `augment`/`deviation`/`path` argument does. Only the last
+/// segment is the declared target.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn goto(
     registry: &Registry,
     source: &str,
@@ -1117,11 +1123,28 @@ pub(crate) fn goto(
     lib: &Library,
     byte: usize,
     docs: &dyn ModuleDocs,
+    rope: &Rope,
+    url: &str,
 ) -> Vec<Target> {
     let sites = use_sites(registry, source, root);
     let Some(site) = site_at(&sites, byte) else {
         return Vec::new();
     };
+    if site.decl.form == Form::SchemaNodeId
+        && let Some(arg) = site.stmt.arg.as_ref()
+        && let Some(targets) =
+            crate::goto::path_target(rope, root, arg, url, byte, declaring_module, lib)
+    {
+        return targets
+            .into_iter()
+            .map(|t| Target {
+                url: t.url,
+                range: t.target_range,
+                origin: t.origin_range,
+                label: String::new(),
+            })
+            .collect();
+    }
     resolve_site(
         site,
         source,
@@ -1135,6 +1158,11 @@ pub(crate) fn goto(
 }
 
 /// Hover text for the use site at `byte`: the target(s) and the declaration.
+///
+/// A `schema-node-id` hover describes the segment under the caret (a "path
+/// node", or the prefix binding), so an ancestor segment never reports the
+/// declared target.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn hover(
     registry: &Registry,
     source: &str,
@@ -1143,9 +1171,17 @@ pub(crate) fn hover(
     lib: &Library,
     byte: usize,
     docs: &dyn ModuleDocs,
+    rope: &Rope,
 ) -> Option<String> {
     let sites = use_sites(registry, source, root);
     let site = site_at(&sites, byte)?;
+    if site.decl.form == Form::SchemaNodeId
+        && let Some(arg) = site.stmt.arg.as_ref()
+        && let Some(inner) =
+            crate::hover::path_hover(rope, root, arg, byte, declaring_module, lib, "target node")
+    {
+        return Some(format!("**{}:{}**\n\n{inner}", site.module, site.extension));
+    }
     let targets = resolve_site(
         site,
         source,
@@ -1818,7 +1854,17 @@ mod tests {
             .find("\"/if:interfaces/if:interface/name/type[1]\"")
             .expect("the annotate-path argument")
             + 2;
-        let targets = goto(&reg, demo, &root, "example-script-path", &lib, byte, &docs);
+        let targets = goto(
+            &reg,
+            demo,
+            &root,
+            "example-script-path",
+            &lib,
+            byte,
+            &docs,
+            &Rope::from_str(demo),
+            "/example-script-path.yang",
+        );
         assert_eq!(targets.len(), 1, "{targets:?}");
         assert!(targets[0].url.ends_with("example-ietf-interfaces.yang"));
         assert!(
@@ -1900,7 +1946,17 @@ mod tests {
         let root = statements("/pm.yang", PATH_MODEL);
         let docs = docs(&[("system", "/system.yang", SYSTEM)]);
         let byte = PATH_MODEL.find("/sys:system/sys:user/sys:name").unwrap() + 2;
-        let targets = goto(&reg, PATH_MODEL, &root, "pm", &lib, byte, &docs);
+        let targets = goto(
+            &reg,
+            PATH_MODEL,
+            &root,
+            "pm",
+            &lib,
+            byte,
+            &docs,
+            &Rope::from_str(PATH_MODEL),
+            "/pm.yang",
+        );
         assert_eq!(targets.len(), 1, "{targets:?}");
         assert!(targets[0].url.ends_with("/system.yang"));
         assert_eq!(&SYSTEM[targets[0].range.clone()], "name");
@@ -1943,7 +1999,17 @@ mod tests {
         let root = statements("/bd.yang", MAP_MODEL);
         let docs = docs(&[("ietf-interfaces", "/ietf-interfaces.yang", IFACE)]);
         let byte = MAP_MODEL.find(r#""if""#).expect("map argument") + 2;
-        let text = hover(&reg, MAP_MODEL, &root, "bd", &lib, byte, &docs).expect("hover");
+        let text = hover(
+            &reg,
+            MAP_MODEL,
+            &root,
+            "bd",
+            &lib,
+            byte,
+            &docs,
+            &Rope::from_str(MAP_MODEL),
+        )
+        .expect("hover");
         assert!(text.contains("leaf `name`"), "{text}");
         assert!(text.contains("leaf `description`"), "{text}");
     }
@@ -2091,17 +2157,23 @@ mod tests {
         let findings = findings(&reg, DEMO, &root, "example-schema-node-id", &lib, &docs);
         assert!(findings.is_empty(), "{findings:?}");
         // The module also has an `augment` with the same path; start the search
-        // at the annotate use site.
+        // at the annotate use site and put the caret on the LAST segment.
         let annotate = DEMO.find("d:annotate").expect("annotate statement");
-        let byte = DEMO[annotate..].find('"').expect("argument quote") + annotate + 2;
+        let last = DEMO[annotate..]
+            .find("/if:interface\"")
+            .expect("last segment")
+            + annotate
+            + 4;
         let targets = goto(
             &reg,
             DEMO,
             &root,
             "example-schema-node-id",
             &lib,
-            byte,
+            last,
             &docs,
+            &Rope::from_str(DEMO),
+            "/example-schema-node-id.yang",
         );
         assert_eq!(targets.len(), 1, "{targets:?}");
         assert!(targets[0].url.ends_with("/example-ietf-interfaces.yang"));
@@ -2113,6 +2185,94 @@ mod tests {
             "{:?}",
             &IFACES[targets[0].range.clone()]
         );
+    }
+
+    /// A `schema-node-id` argument is a path: an ancestor segment answers for
+    /// itself, as it does under a standard `augment`/`deviation` argument.
+    #[test]
+    fn demo_annotate_answers_for_the_segment_under_the_caret() {
+        const DEMO: &str =
+            include_str!("../examples/012_vendor_schema_node_id/example-schema-node-id.yang");
+        const IFACES: &str =
+            include_str!("../examples/000_interfaces/example-ietf-interfaces.yang");
+        let (reg, _) = registry(
+            json!({ "example-schema-node-id:annotate": { "argument": "schema-node-id" } }),
+        );
+        let lib = lib_with(&[
+            ("/example-schema-node-id.yang", DEMO),
+            ("/example-ietf-interfaces.yang", IFACES),
+        ]);
+        let root = statements("/example-schema-node-id.yang", DEMO);
+        let docs = docs(&[]);
+        let rope = Rope::from_str(DEMO);
+        let quote = DEMO
+            .find("\"/if:interfaces/if:interface\"")
+            .expect("the annotate argument");
+
+        // Caret on the ancestor segment's local name: that node, not the target.
+        let ancestor = quote + 1 + "/if:".len();
+        let text = hover(
+            &reg,
+            DEMO,
+            &root,
+            "example-schema-node-id",
+            &lib,
+            ancestor,
+            &docs,
+            &rope,
+        )
+        .expect("ancestor hover");
+        assert!(text.contains("path node **`interfaces`**"), "{text}");
+        assert!(!text.contains("`interface`"), "{text}");
+        let targets = goto(
+            &reg,
+            DEMO,
+            &root,
+            "example-schema-node-id",
+            &lib,
+            ancestor,
+            &docs,
+            &rope,
+            "/example-schema-node-id.yang",
+        );
+        assert_eq!(targets.len(), 1, "{targets:?}");
+        assert!(targets[0].url.ends_with("/example-ietf-interfaces.yang"));
+        assert!(
+            IFACES[targets[0].range.clone()]
+                .trim_start()
+                .starts_with("container interfaces"),
+            "{:?}",
+            &IFACES[targets[0].range.clone()]
+        );
+
+        // Caret on the ancestor segment's prefix: the `import` binding.
+        let prefix = quote + 2;
+        let text = hover(
+            &reg,
+            DEMO,
+            &root,
+            "example-schema-node-id",
+            &lib,
+            prefix,
+            &docs,
+            &rope,
+        )
+        .expect("prefix hover");
+        assert!(text.contains("prefix **`if`**"), "{text}");
+        let targets = goto(
+            &reg,
+            DEMO,
+            &root,
+            "example-schema-node-id",
+            &lib,
+            prefix,
+            &docs,
+            &rope,
+            "/example-schema-node-id.yang",
+        );
+        assert_eq!(targets.len(), 1, "{targets:?}");
+        assert!(targets[0].url.ends_with("/example-schema-node-id.yang"));
+        assert_eq!(&DEMO[targets[0].range.clone()], "if");
     }
 
     #[test]

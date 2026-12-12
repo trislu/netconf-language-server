@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
+No public API change; YANG parse output is unchanged for valid modules.
+
+### Fixed
+
+- **Formatting keeps the source's blank lines.** The reformatter re-indents
+  statements without deleting the blank lines that group them, and a comment
+  trailing a statement stays on that statement's line, so Format Document no
+  longer changes the document's line count.
+- **A declared `schema-node-id` argument answers per path segment.** Hover and
+  goto on an ancestor segment now describe that segment's node, and on a
+  segment's prefix the `import` binding, exactly as a standard `augment`,
+  `deviation` or `leafref` `path` argument does; only the last segment reports
+  the declared target.
+
 ## [0.11.0] - 2026-12-10
 
 No public API change; YANG parse output is unchanged for valid modules.

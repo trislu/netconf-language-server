@@ -8,6 +8,26 @@ and this extension adheres to [Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-20
+
+Bundles `netconf-language-server` **0.11.2** (no server behavior change).
+
+### Fixed
+
+- **The extension installs on VS Code 1.107 and later.** `engines.vscode` is
+  lowered from `^1.125.0` to `^1.107.0` and `@types/vscode` is aligned to
+  `~1.107.0`, so older editors accept the package.
+
+### Changed
+
+- **Redundant `onCommand` activation events are removed.** VS Code generates
+  them from the contributed commands automatically; activation now lists only
+  `workspaceContains:**/*.yang` and `onLanguage:yang`.
+- **The two macOS VSIXs share one packaging job and publishing follows the
+  built targets.** Both macOS targets build on one `macos-latest` runner, and a
+  packaging job that fails or is cancelled no longer blocks the Marketplace,
+  Open VSX and GitHub release jobs for the other platforms.
+
 ## [0.11.1] - 2026-12-12
 
 Bundles `netconf-language-server` **0.11.1** (formatter and vendor-extension

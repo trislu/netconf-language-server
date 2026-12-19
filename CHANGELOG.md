@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-20
+
+No public API change; YANG parse output is unchanged for valid modules. This
+release updates the VS Code client manifest and the VSIX release workflow only.
+
+### Fixed
+
+- **The VS Code extension installs on VS Code 1.107 and later.**
+  `engines.vscode` is lowered from `^1.125.0` to `^1.107.0`, and `@types/vscode`
+  is aligned to `~1.107.0` with the lockfile, so older editors accept the
+  extension.
+
+### Changed
+
+- **Explicit `onCommand` activation events are removed.** VS Code generates
+  them from `contributes.commands`, so `clients/vscode/package.json` now lists
+  only `workspaceContains:**/*.yang` and `onLanguage:yang`.
+- **Both macOS VSIX targets are packaged by one job, and publishing uses only
+  the targets that built.** `darwin-x64` and `darwin-arm64` share one
+  `macos-latest` (arm64) runner because the macOS SDK links either
+  architecture. A `plan` job reads the produced artifacts and drives the
+  Marketplace, Open VSX and GitHub release matrices, so a cancelled macOS
+  packaging job no longer skips the Linux and Windows targets; re-running it
+  re-runs the dependent publish and release jobs.
+
 ## [0.11.1] - 2026-12-12
 
 No public API change; YANG parse output is unchanged for valid modules.

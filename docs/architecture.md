@@ -683,24 +683,33 @@ binary, and a Remote-SSH window runs the extension on the remote host
 hands each host the build it can run, and `resources/bin/<platform>-<arch>/` is
 the only path the client ever needs.
 
-Each job stages exactly the one binary it was built for (`resources/bin/` is
-empty but for its marker in a checkout), runs `vsce package --target <target>`,
-and uploads `vsix-<target>` plus `binary-<target>`. A `version` job fails the
-run before any build when the tag names neither `Cargo.toml` nor
-`clients/vscode/package.json`; without it the publish jobs would skip everything
-as already published and the run would be green while releasing nothing.
+Each target is staged with exactly the one binary it was built for
+(`resources/bin/` is empty but for its marker in a checkout), runs
+`vsce package --target <target>`, and uploads `vsix-<target>` plus
+`binary-<target>`. The `linux-*` and `win32-*` pairs run as a matrix; the two
+macOS targets share one `package-darwin` job on a single `macos-latest` (arm64)
+runner — the macOS SDK links either architecture — and are staged and packaged
+one target at a time so each VSIX still carries only its own binary. A `plan`
+job collects the artifacts that exist after packaging and feeds that target list
+to the publish, Open VSX and release matrices, so a packaging job that failed or
+was cancelled (typically macOS runner acquisition) drops only its own targets
+instead of skipping the whole release; re-running it re-runs the dependent
+jobs. A `version` job fails the run before any build when the tag names neither
+`Cargo.toml` nor `clients/vscode/package.json`; without it the publish jobs
+would skip everything as already published and the run would be green while
+releasing nothing.
 
-Publishing is one job per target with `id-token: write`, running
+Publishing is one job per packaged target with `id-token: write`, running
 `vsce publish --oidc --skip-duplicate` with a few retries — the Marketplace's
 Azure DevOps front end answers with an HTML error page often enough that one
 attempt is not a release, and `--skip-duplicate` makes a retry resume instead of
 conflicting. Trusted Publishing means the Marketplace side holds the link to
 this repository and no personal access token is stored. The GitHub release
-attaches the six VSIXs and the six binaries, named
-`netconf-language-server-<target>[.exe]` so a consumer can tell them apart
-(`clients/zed/src/lib.rs` downloads by `<os>-<arch>`); three `<os>`-only aliases
-ride along for Zed builds released before that naming. crates.io publishing is a
-separate workflow (`cargo-publish.yml`).
+attaches the VSIXs and binaries that were built (six of each on a complete
+run), named `netconf-language-server-<target>[.exe]` so a consumer can tell
+them apart (`clients/zed/src/lib.rs` downloads by `<os>-<arch>`); three
+`<os>`-only aliases ride along for Zed builds released before that naming.
+crates.io publishing is a separate workflow (`cargo-publish.yml`).
 
 Pull diagnostics require client support (`textDocument/diagnostic`) —
 vscode-languageclient 10 handles it; no manual `publishDiagnostics`.

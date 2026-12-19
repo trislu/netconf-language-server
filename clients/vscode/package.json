@@ -29,10 +29,7 @@
   ],
   "activationEvents": [
     "workspaceContains:**/*.yang",
-    "onLanguage:yang",
-    "onCommand:netconf.declareVendorExtension",
-    "onCommand:netconf.createVendorExtensionScript",
-    "onCommand:netconf.chooseHighlightPalette"
+    "onLanguage:yang"
   ],
   "main": "./dist/extension.js",
   "contributes": {

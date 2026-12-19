@@ -1,11 +1,16 @@
 name: vsix
 
 # A VSIX that carries a binary is per platform and architecture: the manifest
-# records `TargetPlatform`, and the archive must hold exactly one binary. The
-# matrix therefore runs once per pair, on a runner of that pair, and the
-# Marketplace then hands each host the build it can run — including the remote
-# side of a Remote-SSH window, where the extension runs with `extensionKind:
-# workspace` and the binary has to match the remote, not the UI host.
+# records `TargetPlatform`, and the archive must hold exactly one binary. Each
+# pair is packaged on a runner that can build it, and the Marketplace then hands
+# each host the build it can run — including the remote side of a Remote-SSH
+# window, where the extension runs with `extensionKind: workspace` and the
+# binary has to match the remote, not the UI host.
+#
+# The two macOS pairs share one job: both build on `macos-latest` (arm64; the
+# macOS SDK links either architecture), so a release asks the hosted macOS
+# pool for one runner instead of two. That pool is the one that queues and
+# sometimes cancels jobs before they start.
 #
 # A tag builds every target and publishes it to the Marketplace and to Open
 # VSX; `workflow_dispatch` builds the artifacts without publishing. Pull
@@ -66,14 +71,6 @@ jobs:
             runner: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-musl
             musl: true
-          # One macOS runner builds both triples: the SDK links either
-          # architecture.
-          - target: darwin-x64
-            runner: macos-latest
-            triple: x86_64-apple-darwin
-          - target: darwin-arm64
-            runner: macos-latest
-            triple: aarch64-apple-darwin
           - target: win32-x64
             runner: windows-latest
             triple: x86_64-pc-windows-msvc
@@ -149,22 +146,143 @@ jobs:
             --target "${{ matrix.target }}" \
             --out "../../target/vsix/netconf-${{ matrix.target }}-${ref}.vsix"
 
+      # Re-running a packaging job after a sibling failed must replace the
+      # artifact from the earlier attempt, not collide with its name.
       - uses: actions/upload-artifact@v4
         with:
           name: vsix-${{ matrix.target }}
           path: target/vsix/*.vsix
           if-no-files-found: error
+          overwrite: true
 
       - uses: actions/upload-artifact@v4
         with:
           name: binary-${{ matrix.target }}
           path: target/artifacts/*
           if-no-files-found: error
+          overwrite: true
+
+  # Both macOS targets share one runner acquisition. Building on one
+  # `macos-latest` (arm64) runner also covers x86_64: the macOS SDK links
+  # either architecture. The two VSIX files and the two release binaries are
+  # staged, packaged, and uploaded one target at a time because a VSIX archive
+  # may carry only its own target's binary.
+  package-darwin:
+    name: darwin
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build both macOS servers
+        shell: bash
+        run: |
+          for triple in x86_64-apple-darwin aarch64-apple-darwin; do
+            cargo build --release --target "$triple" --bin netconf-language-server
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the extension's dependencies
+        working-directory: clients/vscode
+        run: npm ci
+
+      - name: Stage, package, and collect both macOS targets
+        shell: bash
+        run: |
+          ref="${GITHUB_REF_NAME//\//-}"
+          mkdir -p target/artifacts
+          for pair in "darwin-x64:x86_64-apple-darwin" "darwin-arm64:aarch64-apple-darwin"; do
+            target="${pair%%:*}"
+            triple="${pair#*:}"
+            # `resources/bin/` is otherwise empty in a checkout; the extension
+            # resolves the same path at runtime (`<platform>-<arch>`).
+            rm -rf clients/vscode/resources/bin/darwin-x64 clients/vscode/resources/bin/darwin-arm64
+            staged="clients/vscode/resources/bin/$target"
+            mkdir -p "$staged" "target/vsix/$target"
+            cp "target/$triple/release/netconf-language-server" "$staged/netconf-language-server"
+            chmod +x "$staged/netconf-language-server"
+            (cd clients/vscode && npx --yes @vscode/vsce@latest package \
+              --target "$target" \
+              --out "../../target/vsix/$target/netconf-$target-${ref}.vsix")
+            # The GitHub release ships the same binary under a name that says
+            # which host it runs on.
+            cp "target/$triple/release/netconf-language-server" \
+              "target/artifacts/netconf-language-server-$target"
+          done
+
+      # One artifact name per target keeps the publish and release jobs working
+      # per target exactly as they do for the matrix jobs.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix-darwin-x64
+          path: target/vsix/darwin-x64/*.vsix
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix-darwin-arm64
+          path: target/vsix/darwin-arm64/*.vsix
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-darwin-x64
+          path: target/artifacts/netconf-language-server-darwin-x64
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-darwin-arm64
+          path: target/artifacts/netconf-language-server-darwin-arm64
+          if-no-files-found: error
+          overwrite: true
+
+  # Which targets actually got packaged. Packaging runs independently, and a
+  # macOS job that never gets a runner is cancelled without uploading anything;
+  # gating publish on the whole packaging result would skip every other
+  # platform too. Reading the run's artifacts through the API lists only the
+  # targets that exist, and works when no artifact was produced at all.
+  #
+  # `always()` keeps this job running after a failed or cancelled package job.
+  plan:
+    name: plan
+    needs: [package, package-darwin]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      targets: ${{ steps.artifacts.outputs.targets }}
+    steps:
+      - name: Collect the packaged targets
+        id: artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          artifacts=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100")
+          targets=$(jq -c '[.artifacts[] | select(.expired | not) | .name
+                            | select(startswith("vsix-")) | ltrimstr("vsix-")] | unique' \
+                      <<<"$artifacts")
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "packaged targets: $targets"
 
   # One job per target. A Marketplace hiccup on one package then cannot leave
-  # the other five unpublished, and a retry re-runs only the package that
-  # failed; publishing them together would be equivalent when the service
-  # behaves.
+  # the others unpublished, and a retry re-runs only the package that failed;
+  # publishing them together would be equivalent when the service behaves.
+  # The matrix is the list from `plan`, so a target whose package job failed or
+  # was cancelled is skipped instead of blocking the rest.
   #
   # Trusted Publishing: the publisher is linked to this repository on the
   # Marketplace side, so the job exchanges its OIDC token for a short-lived
@@ -172,21 +290,16 @@ jobs:
   # or newer.
   publish:
     name: publish ${{ matrix.target }}
-    needs: package
+    needs: plan
     # A dispatch of a branch build must not publish; only a tag release does.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Skip entirely when no target was packaged.
+    if: startsWith(github.ref, 'refs/tags/v') && needs.plan.outputs.targets != '[]'
     runs-on: ubuntu-latest
     strategy:
       # Each target is independent; one failure must not cancel the rest.
       fail-fast: false
       matrix:
-        target:
-          - linux-x64
-          - linux-arm64
-          - darwin-x64
-          - darwin-arm64
-          - win32-x64
-          - win32-arm64
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
     permissions:
       contents: read
       id-token: write
@@ -242,21 +355,15 @@ jobs:
   # that exact case.
   openvsx:
     name: openvsx ${{ matrix.target }}
-    needs: package
+    needs: plan
     # Only a tag release publishes, as with the Marketplace job.
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && needs.plan.outputs.targets != '[]'
     runs-on: ubuntu-latest
     strategy:
       # Each target is independent; one failure must not cancel the rest.
       fail-fast: false
       matrix:
-        target:
-          - linux-x64
-          - linux-arm64
-          - darwin-x64
-          - darwin-arm64
-          - win32-x64
-          - win32-arm64
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
     permissions:
       contents: read
       id-token: write
@@ -297,8 +404,8 @@ jobs:
 
   release:
     name: release
-    needs: package
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: plan
+    if: startsWith(github.ref, 'refs/tags/v') && needs.plan.outputs.targets != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -316,19 +423,29 @@ jobs:
           merge-multiple: true
 
       # Both artifact families carry target-qualified names, so the flat
-      # download above cannot collide.
+      # download above cannot collide. A target whose package job failed or was
+      # cancelled contributes no files, so a release can ship the targets that
+      # did build; re-running the failed package job uploads the missing files
+      # and re-runs the jobs that depend on it.
       #
       # The Zed extension asks for `<os>-<arch>` since 0.0.2, but a copy of
       # 0.0.1 already installed asks for `<os>` alone; it resolves the asset
       # through `/releases/latest/download/<name>`, so keeping the old names
       # alive is what stops that install from failing with a 404. The old
       # pipeline built only musl x64 for Linux, arm64 for macOS and x64 for
-      # Windows, which is what the aliases point at.
+      # Windows, which is what the aliases point at. Each alias is created only
+      # when its source binary is present.
       - name: Add the asset names an older Zed extension still requests
         run: |
-          cp release/netconf-language-server-linux-x64 release/netconf-language-server-linux
-          cp release/netconf-language-server-darwin-arm64 release/netconf-language-server-darwin
-          cp release/netconf-language-server-win32-x64.exe release/netconf-language-server-win32.exe
+          if [ -f release/netconf-language-server-linux-x64 ]; then
+            cp release/netconf-language-server-linux-x64 release/netconf-language-server-linux
+          fi
+          if [ -f release/netconf-language-server-darwin-arm64 ]; then
+            cp release/netconf-language-server-darwin-arm64 release/netconf-language-server-darwin
+          fi
+          if [ -f release/netconf-language-server-win32-x64.exe ]; then
+            cp release/netconf-language-server-win32-x64.exe release/netconf-language-server-win32.exe
+          fi
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v3

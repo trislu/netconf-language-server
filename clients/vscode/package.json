@@ -19,9 +19,9 @@
     "workspace",
     "ui"
   ],
-  "version": "0.11.2",
+  "version": "0.11.3",
   "engines": {
-    "vscode": "^1.107.0"
+    "vscode": "^1.106.0"
   },
   "categories": [
     "Formatters",
@@ -1320,7 +1320,7 @@
     "vscode-languageclient": "^10.1.0"
   },
   "devDependencies": {
-    "@types/vscode": "~1.107.0",
+    "@types/vscode": "~1.106.0",
     "@types/node": "24.x",
     "typescript-eslint": "^8.61.1",
     "eslint": "^10.5.0",

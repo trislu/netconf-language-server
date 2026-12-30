@@ -8,6 +8,16 @@ and this extension adheres to [Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-30
+
+Bundles `netconf-language-server` **0.11.3** (no server behavior change).
+
+### Fixed
+
+- **The extension installs on VS Code 1.106 and later.** `engines.vscode` is
+  lowered from `^1.107.0` to `^1.106.0` and `@types/vscode` is aligned to
+  `~1.106.0`, so older editors accept the package.
+
 ## [0.11.2] - 2026-12-20
 
 Bundles `netconf-language-server` **0.11.2** (no server behavior change).

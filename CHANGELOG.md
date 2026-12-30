@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-30
+
+No public API change; YANG parse output is unchanged for valid modules. This
+release lowers the minimum VS Code version of the client extension.
+
+### Fixed
+
+- **The VS Code extension installs on VS Code 1.106 and later.**
+  `engines.vscode` is lowered from `^1.107.0` to `^1.106.0`, and `@types/vscode`
+  is aligned to `~1.106.0` with the lockfile, so older editors accept the
+  extension.
+
 ## [0.11.2] - 2026-12-20
 
 No public API change; YANG parse output is unchanged for valid modules. This

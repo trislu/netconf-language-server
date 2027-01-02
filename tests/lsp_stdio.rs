@@ -499,6 +499,130 @@ fn yang_diagnostics_name_both_unresolved_constructs() {
 }
 
 #[test]
+fn yang_diagnostics_scope_prefix_bindings_per_document() {
+    let workspace = Workspace::new("prefix-scope");
+    let main = workspace.write(
+        "scope-main.yang",
+        r#"module scope-main {
+  yang-version 1.1;
+  namespace "urn:scope:main";
+  prefix sm;
+  import scope-a { prefix p; }
+  include scope-sub;
+  container root { uses p:g; }
+}
+"#,
+    );
+    workspace.write(
+        "scope-sub.yang",
+        r#"submodule scope-sub {
+  yang-version 1.1;
+  belongs-to scope-main { prefix sm; }
+  import scope-b { prefix p; }
+  leaf sub-only { type string; }
+}
+"#,
+    );
+    workspace.write(
+        "scope-a.yang",
+        r#"module scope-a {
+  yang-version 1.1;
+  namespace "urn:scope:a";
+  prefix a;
+  grouping g { leaf from-a { type string; } }
+}
+"#,
+    );
+    workspace.write(
+        "scope-b.yang",
+        r#"module scope-b {
+  yang-version 1.1;
+  namespace "urn:scope:b";
+  prefix b;
+}
+"#,
+    );
+    let mut session = Session::start(&workspace.root);
+    session.did_open(&main);
+    let items = session.diagnostics(&main);
+    assert!(items.is_empty(), "unexpected diagnostics: {items:?}");
+}
+
+#[test]
+fn yang_diagnostics_resolve_grouping_leafref_in_instance_module() {
+    let workspace = Workspace::new("grouping-leafref");
+    let grouping = workspace.write(
+        "leafref-ga.yang",
+        r#"module leafref-ga {
+  yang-version 1.1;
+  namespace "urn:leafref:ga";
+  prefix ga;
+  grouping ref {
+    leaf r { type leafref { path "/top/item/port"; } }
+  }
+}
+"#,
+    );
+    let instance = workspace.write(
+        "leafref-gb.yang",
+        r#"module leafref-gb {
+  yang-version 1.1;
+  namespace "urn:leafref:gb";
+  prefix gb;
+  import leafref-ga { prefix ga; }
+  container top {
+    list item {
+      key name;
+      leaf name { type string; }
+      leaf port { type uint16; }
+    }
+  }
+  container c { uses ga:ref; }
+}
+"#,
+    );
+    let mut session = Session::start(&workspace.root);
+    session.did_open(&grouping);
+    session.did_open(&instance);
+    let grouping_items = session.diagnostics(&grouping);
+    assert!(
+        grouping_items.is_empty(),
+        "unexpected diagnostics: {grouping_items:?}"
+    );
+    let instance_items = session.diagnostics(&instance);
+    assert!(
+        instance_items.is_empty(),
+        "unexpected diagnostics: {instance_items:?}"
+    );
+}
+
+#[test]
+fn yang_diagnostics_accept_forward_uses_augment_targets() {
+    let workspace = Workspace::new("uses-augment-order");
+    let path = workspace.write(
+        "uses-augment-order.yang",
+        r#"module uses-augment-order {
+  yang-version 1.1;
+  namespace "urn:uses:augment";
+  prefix ua;
+  grouping g { container c; }
+  container root {
+    uses g {
+      augment "c/inner/leaf/deep" { leaf deepest { type string; } }
+      augment "c/inner" { container leaf { container deep; } }
+      augment "c" { container inner; }
+    }
+  }
+}
+"#,
+    );
+    let mut session = Session::start(&workspace.root);
+    session.did_open(&path);
+    let items = session.diagnostics(&path);
+    assert!(items.is_empty(), "unexpected diagnostics: {items:?}");
+}
+
+#[test]
 fn yang_hover_resolves_a_typedef_chain() {
     let workspace = Workspace::new("yang-hover");
     let path = workspace.path("lsp-test.yang");

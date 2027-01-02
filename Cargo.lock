@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "netconf-language-server"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "dunce",
  "mimalloc",
@@ -1154,9 +1154,9 @@ checksum = "d135d17ab770252ad95e9a872d365cf3090e3be864a34ab46f48555993efc904"
 
 [[package]]
 name = "yrepo"
-version = "0.8.0"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "908310e45cabcb1d539759a75854e73fc9657f80ed196e688155aa6643ef30b5"
+checksum = "184f01139de2697139c5d346c1daff0327e47abb6177f715be4233ac8f8b4937"
 dependencies = [
  "rayon",
 ]

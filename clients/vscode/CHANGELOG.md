@@ -8,6 +8,20 @@ and this extension adheres to [Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+## [0.11.4] - 2027-01-02
+
+Bundles `netconf-language-server` **0.11.4** (schema-compilation fixes from
+`yrepo` 0.8.2).
+
+### Fixed
+
+- **Prefix mappings and grouping `leafref` paths resolve per document.**
+  Submodule prefix bindings no longer shadow main-module imports, and
+  unprefixed names in a grouping's absolute `leafref` path use the
+  instantiating module's namespace, removing false unresolved diagnostics.
+- **`uses`-augment target resolution is order-independent.** A `uses`-augment
+  can target a node installed by a later `uses`-augment in the same `uses`.
+
 ## [0.11.3] - 2026-12-30
 
 Bundles `netconf-language-server` **0.11.3** (no server behavior change).

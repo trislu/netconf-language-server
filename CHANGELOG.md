@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.4] - 2027-01-02
+
+No public API change; YANG parse output is unchanged for valid modules. This
+release adopts the `yrepo` 0.8.2 schema-compilation fixes.
+
+### Fixed
+
+- **Prefix mappings and grouping `leafref` paths resolve per document.**
+  Prefix mappings are scoped to the physical module/submodule document, and
+  unprefixed names in a grouping's absolute `leafref` path use the
+  instantiating module's namespace. This removes false `unresolved-grouping` and
+  `unresolved-leafref-path` diagnostics on multi-module schemas.
+- **`uses`-augment target resolution is order-independent.** Augments are
+  applied to a fixpoint, so a `uses`-augment may target a node installed by a
+  later `uses`-augment in the same `uses` without an unresolved-target error.
+
 ## [0.11.3] - 2026-12-30
 
 No public API change; YANG parse output is unchanged for valid modules. This

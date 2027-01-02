@@ -1,6 +1,6 @@
 [package]
 name = "netconf-language-server"
-version = "0.11.3"
+version = "0.11.4"
 edition = "2024"
 description = "A language server implemented in rust for reading & writing NETCONF/YANG text"
 authors = ["Lu Kai <mailto:lukai@mail.ustc.edu.cn>"]
@@ -28,7 +28,7 @@ tree-sitter = "0.26"
 tree-sitter-xml = "0.7"
 tree-sitter-json = "0.24"
 
-yrepo = { version = "0.8.0", features = ["parallel"] }
+yrepo = { version = "0.8.2", features = ["parallel"] }
 
 # Linux releases are static-musl builds, and the catalog scan is allocation
 # churn heavy: the hand-written YANG parser (yrepo 0.8) still allocates an owned

@@ -30,13 +30,15 @@ tree-sitter-json = "0.24"
 
 yrepo = { version = "0.8.0", features = ["parallel"] }
 
-# Linux ships two flavors of the same server (gnu and musl). The catalog scan
-# allocates one owned `String` per CST leaf, and the default musl allocator turns
-# that churn into a syscall storm (~10x wall time, 69% sys CPU) — see
+# Linux releases are static-musl builds, and the catalog scan is allocation
+# churn heavy: the hand-written YANG parser (yrepo 0.8) still allocates an owned
+# `String` per statement argument, token, and comment, even for `HeaderOnly`
+# scans. The default musl allocator turned that churn into a syscall storm
+# (69% sys CPU, ~10x wall time in the 2026-09 measurement) — see
 # docs/perf/catalog-scan-regression-2026-09-11.md §6 P0. mimalloc keeps the churn
 # in user space; `override` also interposes the C `malloc`/`free` symbols so the
-# tree-sitter parser's own allocations use it too (src/main.rs installs it as the
-# global allocator).
+# remaining tree-sitter XML/JSON parsing and Lua use it too (src/main.rs installs
+# it as the global allocator).
 # Scoped to Linux so the Windows/macOS artifacts keep their system allocators.
 [target.'cfg(target_os = "linux")'.dependencies]
 mimalloc = { version = "0.1", features = ["override"] }

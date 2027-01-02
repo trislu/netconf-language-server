@@ -40,10 +40,11 @@ use tower_lsp_server::LspService;
 
 use server::Server;
 
-// Both Linux flavors we ship (gnu and musl) use mimalloc. The catalog scan is
-// allocation-churn heavy (one owned `String` per CST leaf); the default musl
-// allocator turns that churn into a syscall storm (~10x wall time, 69% sys CPU
-// on a multi-MB subtree) — see
+// Linux releases are static-musl builds. The catalog scan is allocation-churn
+// heavy (the hand-written YANG parser allocates an owned `String` per statement
+// argument, token, and comment, even for `HeaderOnly` scans); the default musl
+// allocator turned that churn into a syscall storm (69% sys CPU, ~10x wall time
+// in the 2026-09 measurement) — see
 // docs/perf/catalog-scan-regression-2026-09-11.md §6 P0. Windows and macOS keep
 // their system allocators.
 #[cfg(target_os = "linux")]
